@@ -155,7 +155,7 @@ const upsertStmt = db.prepare(
      fetched_at = excluded.fetched_at`,
 );
 
-function upsertMany(list: Vacancy[], fetchedAt = Date.now()): number {
+export function upsertMany(list: Vacancy[], fetchedAt = Date.now()): number {
   if (list.length === 0) return 0;
   const tx = db.transaction((items: Vacancy[]) => {
     for (const v of items) {

@@ -48,6 +48,35 @@ export async function POST(request: Request) {
   return Response.json({ ok: true, slug }, { headers: NO_STORE_HEADERS });
 }
 
+export async function PATCH(request: Request) {
+  const user = await requireUser();
+  if (!user) return unauthorized();
+  const { data, error } = await readJson<{
+    slug?: unknown;
+    message?: unknown;
+    confirmedSent?: unknown;
+  }>(request);
+  if (error) return error;
+  if (typeof data?.slug !== 'string' || !data.slug.trim() ||
+      typeof data.message !== 'string' || data.message.length > 10000 ||
+      (data.confirmedSent !== undefined && typeof data.confirmedSent !== 'boolean')) {
+    return NextResponse.json({ error: 'Укажите вакансию и текст письма до 10000 символов.' }, { status: 400 });
+  }
+  if (data.confirmedSent === true && !data.message.trim()) {
+    return NextResponse.json({ error: 'Сначала сохраните отправленный текст письма.' }, { status: 400 });
+  }
+  const bookmark = db.prepare('SELECT message, confirmed_sent_at FROM bookmarks WHERE user_id = ? AND job_slug = ?')
+    .get(user.id, data.slug) as { message: string; confirmed_sent_at: number | null } | undefined;
+  if (!bookmark) {
+    return NextResponse.json({ error: 'Закладка не найдена' }, { status: 404 });
+  }
+  const confirmedAt = data.confirmedSent === true ? (bookmark.message === data.message ? bookmark.confirmed_sent_at ?? Date.now() : Date.now())
+    : data.confirmedSent === false || bookmark.message !== data.message ? null : bookmark.confirmed_sent_at;
+  db.prepare('UPDATE bookmarks SET message = ?, confirmed_sent_at = ? WHERE user_id = ? AND job_slug = ?')
+    .run(data.message, confirmedAt, user.id, data.slug);
+  return Response.json({ bookmark: listBookmarks(user.id).find((b) => b.slug === data.slug) }, { headers: NO_STORE_HEADERS });
+}
+
 export async function DELETE(request: Request) {
   const user = await requireUser();
   if (!user) return unauthorized();

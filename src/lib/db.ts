@@ -447,6 +447,16 @@ function migrate(instance: Database.Database): void {
   const appCols = columnNames(instance, 'applications');
   const vacancyCols = columnNames(instance, 'vacancies');
   const resumeCols = columnNames(instance, 'resumes');
+  const bookmarkCols = columnNames(instance, 'bookmarks');
+  if (!bookmarkCols.has('message')) {
+    instance.exec("ALTER TABLE bookmarks ADD COLUMN message TEXT NOT NULL DEFAULT ''");
+  }
+  if (!bookmarkCols.has('confirmed_sent_at')) {
+    instance.exec('ALTER TABLE bookmarks ADD COLUMN confirmed_sent_at INTEGER');
+  }
+  if (!bookmarkCols.has('source_status')) {
+    instance.exec("ALTER TABLE bookmarks ADD COLUMN source_status TEXT NOT NULL DEFAULT 'unknown'");
+  }
   if (!appCols.has('message')) {
     instance.exec("ALTER TABLE applications ADD COLUMN message TEXT NOT NULL DEFAULT ''");
   }

@@ -13,6 +13,10 @@ export type BookmarkItem = {
   source: string | null;
   sourceUrl: string | null;
   publishedAt: number | null;
+  description: string | null;
+  message: string;
+  confirmedSentAt: number | null;
+  sourceStatus: 'unknown' | 'open' | 'applied' | 'archived';
 };
 
 /**
@@ -25,8 +29,8 @@ export type BookmarkItem = {
  */
 export function listBookmarks(userId: number): BookmarkItem[] {
   const rows = db
-    .prepare('SELECT job_slug, created_at FROM bookmarks WHERE user_id = ? ORDER BY created_at DESC')
-    .all(userId) as { job_slug: string; created_at: number }[];
+    .prepare('SELECT job_slug, created_at, message, confirmed_sent_at, source_status FROM bookmarks WHERE user_id = ? ORDER BY created_at DESC, id DESC')
+    .all(userId) as { job_slug: string; created_at: number; message: string; confirmed_sent_at: number | null; source_status: BookmarkItem['sourceStatus'] }[];
 
   type Row = {
     slug: string;
@@ -37,6 +41,7 @@ export function listBookmarks(userId: number): BookmarkItem[] {
     source: string;
     source_url: string | null;
     published_at: number | null;
+    about: string;
   };
   const bySlug = new Map<string, Row>();
   if (rows.length > 0) {
@@ -60,6 +65,10 @@ export function listBookmarks(userId: number): BookmarkItem[] {
       source: v?.source ?? null,
       sourceUrl: v?.source_url ?? null,
       publishedAt: v?.published_at ?? null,
+      description: v?.about ?? null,
+      message: r.message,
+      confirmedSentAt: r.confirmed_sent_at,
+      sourceStatus: r.source_status,
     };
   });
 }
