@@ -30,7 +30,12 @@ export const KEYWORDS: Keyword[] = [
   { label: 'Terraform', aliases: ['terraform'] },
   { label: 'CI/CD', aliases: ['ci/cd', 'cicd'] },
   { label: 'Linux', aliases: ['linux'] },
-  { label: 'Git', aliases: ['git'] },
+  /*
+   * «github» не содержит слова «git»: сравнение по границам слова не даёт
+   * совпадения, и человек с CI на GitHub Actions получал в письме «Git — такого
+   * опыта у меня нет». Хостинги репозиториев — и есть работа с Git.
+   */
+  { label: 'Git', aliases: ['git', 'github', 'gitlab', 'гитхаб'] },
   { label: 'Figma', aliases: ['figma'] },
   { label: 'Python/Аналитика', aliases: ['pandas', 'numpy'] },
   { label: 'SQL-аналитика', aliases: ['databases', 'базы данных'] },
@@ -43,4 +48,30 @@ export const KEYWORDS: Keyword[] = [
   { label: 'Performance-маркетинг', aliases: ['performance', 'таргет', 'контекст'] },
   { label: 'SEO', aliases: ['seo'] },
   { label: 'Команда разработки', aliases: ['команда', 'team lead'] },
+  /*
+   * Бэкенд и слой вокруг модели.
+   *
+   * Без этих строк словарь не находил главного требования там, где оно и есть
+   * причина отклика: на «Senior Go-разработчик» он отдавал список чужих
+   * слов, а на вакансию про LLM/RAG — пусто, и сравнивать резюме было не с чем.
+   * Короткие алиасы ('go', 'rag', 'mcp') безопасны: countWord считает вхождения
+   * только по границам слова, а тексты вакансий на русском, где эти буквы сами
+   * по себе слово не образуют.
+   */
+  { label: 'Go', aliases: ['go', 'golang'] },
+  { label: 'LLM', aliases: ['llm', 'llms', 'языковые модели', 'большая языковая модель'] },
+  { label: 'RAG', aliases: ['rag', 'retrieval'] },
+  { label: 'MCP', aliases: ['mcp'] },
+  { label: 'Kafka', aliases: ['kafka'] },
+  { label: 'Redis', aliases: ['redis'] },
+  { label: 'ClickHouse', aliases: ['clickhouse', 'click house'] },
+  /*
+   * Тестирование — вторая половина профиля (SDET), и в избранном есть вакансии
+   * автоматизаторов. Без этих строк у такого отклика не находилось ни одного
+   * основного требования, и черновик отклонялся как «нет пересечения».
+   */
+  { label: 'Playwright', aliases: ['playwright'] },
+  { label: 'Selenium', aliases: ['selenium'] },
+  { label: 'Cypress', aliases: ['cypress'] },
+  { label: 'Автотесты', aliases: ['автотест', 'автотесты', 'автоматизация тестирования', 'api-тестов'] },
 ];

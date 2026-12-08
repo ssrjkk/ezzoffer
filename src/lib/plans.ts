@@ -49,6 +49,59 @@ export function isTopPlan(plan: string): boolean {
   return base === 'expert' || base === 'beta_life';
 }
 
+/**
+ * Дневной потолок откликов для создателя.
+ *
+ * Не Infinity: число участвует в ответах API («Достигнут дневной лимит (N)»)
+ * и в JSON, а бесконечность сериализуется в null. 1000 в разы выше самого
+ * щедрого тарифа и при этом остаётся предохранителем от случайной гонки
+ * автоотклика — против площадки это не «безлимит», а разумный максимум дня.
+ */
+export const OWNER_DAILY_LIMIT = 1000;
+
+/** Объект, по которому считаются права: полный User или его плановая часть. */
+export type PlanSubject = Pick<User, 'plan' | 'plan_expires_at'> & Partial<Pick<User, 'role'>>;
+
+/**
+ * Создатель сервиса.
+ *
+ * Роль живёт в users.role, а не в users.plan: тариф покупается, истекает и
+ * гасится возвратом (payments/entitlements.syncUserPlan пишет витрину заново),
+ * а владение сервисом от платёжной истории не зависит.
+ */
+export function isOwner(user?: Partial<Pick<User, 'role'>> | null): boolean {
+  return user?.role === 'owner';
+}
+
+/** Дневной лимит откликов: у создателя — свой потолок, иначе лимит тарифа. */
+export function dailyLimitFor(user?: PlanSubject | null): number {
+  if (isOwner(user)) return OWNER_DAILY_LIMIT;
+  return planDailyLimit(user?.plan ?? 'none');
+}
+
+/** Лимит резюме (0 = не ограничено). Создатель не ограничен. */
+export function resumeLimitFor(user?: PlanSubject | null): number {
+  if (isOwner(user)) return 0;
+  return planResumeLimit(user?.plan ?? 'none');
+}
+
+/** Топ-привилегии без лимитов: Эксперт, вечная бета и создатель. */
+export function hasTopAccess(user?: PlanSubject | null): boolean {
+  return isOwner(user) || isTopPlan(user?.plan ?? 'none');
+}
+
+/**
+ * Бессрочность прав: вечный тариф из каталога или роль создателя.
+ *
+ * Нужно интерфейсу, а не гейту: «осталось 0 дн.» рядом с «вечный доступ»
+ * читается как поломка. Без общей функции три места кабинета повторяли бы
+ * `catalogItem(...)?.permanent` и забывали про роль.
+ */
+export function isPermanentFor(user?: PlanSubject | null): boolean {
+  if (isOwner(user)) return true;
+  return Boolean(user && catalogItem(user.plan)?.permanent);
+}
+
 export function planDailyLimit(plan: string): number {
   switch (basePlanOf(plan)) {
     case 'trial':
@@ -100,14 +153,19 @@ export function planResumeLimit(plan: string): number {
  * решает каталог, plans только спрашивает. Зависимость в сторону лёгкого
  * модуля (массив + типы, без БД), цикла с payments нет — тот plans не
  * импортирует.
+ *
+ * Создатель активен всегда и при plan = 'none': его доступ — не тарифная
+ * льгота, поэтому проверка роли стоит до платёжной логики.
  */
-export function isPlanActive(user: Pick<User, 'plan' | 'plan_expires_at'> | undefined): boolean {
+export function isPlanActive(user: PlanSubject | undefined): boolean {
   if (!user) return false;
+  if (isOwner(user)) return true;
   if (catalogItem(user.plan)?.permanent) return true;
   return Boolean(user.plan_expires_at && user.plan_expires_at > Date.now());
 }
 
-export function planLabel(user: Pick<User, 'plan'> | undefined): string {
+export function planLabel(user: (Pick<User, 'plan'> & Partial<Pick<User, 'role'>>) | undefined): string {
+  if (isOwner(user)) return 'Создатель · вечный доступ';
   const plan = user?.plan ?? 'none';
   if (PLAN_NAMES[plan] !== undefined) return PLAN_NAMES[plan]!;
   // Периодный тариф без собственной подписи: «Старт (7 дн.)».

@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
-import { isPlanActive, planDailyLimit, planLabel, daysLeft } from '@/lib/plans';
-import { catalogItem } from '@/lib/payments/catalog';
+import { isPlanActive, dailyLimitFor, isPermanentFor, planLabel, daysLeft } from '@/lib/plans';
 import { PlanSettings } from '@/components/dashboard/plan-settings';
 import { ProfileForm } from '@/components/dashboard/profile-form';
 import { HhConnect } from '@/components/dashboard/hh-connect';
@@ -40,8 +39,8 @@ export default async function SettingsPage() {
         planLabel={planLabel(user)}
         active={active}
         planDays={daysLeft(user)}
-        planLimit={active ? planDailyLimit(user.plan) : 0}
-        planPermanent={Boolean(catalogItem(user.plan)?.permanent)}
+        planLimit={active ? dailyLimitFor(user) : 0}
+        planPermanent={isPermanentFor(user)}
         trialStarted={Boolean(user.trial_started_at)}
         trialExpiresAt={user.plan_expires_at}
       />

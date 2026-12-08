@@ -8,6 +8,7 @@ import {
   addNotifiedClaimColumn,
   migrateApplicationsOrigin,
   migrateUserMode,
+  migrateUserRole,
   migrateResumeVariants,
   migratePayments,
   migrateOauthAccounts,
@@ -71,7 +72,14 @@ CREATE TABLE IF NOT EXISTS users (
   email_verification_expires INTEGER,
   password_reset_token TEXT,
   password_reset_expires INTEGER,
-  mode TEXT NOT NULL DEFAULT 'demo' CHECK (mode IN ('demo','live'))
+  mode TEXT NOT NULL DEFAULT 'demo' CHECK (mode IN ('demo','live')),
+  /*
+   * 'owner' — создатель сервиса. Роль, а не тариф: права выдаёт платёж и они
+   * заканчиваются, роль говорит, кому сервис принадлежит, и живёт, пока её не
+   * сняли. Поэтому доступ создателя не зависит от users.plan и не гасится
+   * возвратом оплаты (см. plans.isPlanActive и payments/entitlements.syncUserPlan).
+   */
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','owner'))
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -432,6 +440,7 @@ function migrate(instance: Database.Database): void {
     instance.exec(`ALTER TABLE users ADD COLUMN ${name} ${type}`);
   }
   migrateUserMode(instance);
+  migrateUserRole(instance);
   migrateResumeVariants(instance);
   migratePayments(instance);
   migrateOauthAccounts(instance);
@@ -564,6 +573,8 @@ export type User = {
   city_preference: string;
   /** demo — обычный режим, live — hh подключён и человек явно согласился. */
   mode: 'demo' | 'live';
+  /** owner — создатель сервиса: вечный доступ ко всем функциям независимо от тарифа. */
+  role: 'user' | 'owner';
 };
 
 export function getUserById(id: number): User | undefined {

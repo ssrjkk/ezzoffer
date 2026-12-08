@@ -21,6 +21,35 @@ import { purgeExpiredAuthRows } from './auth';
 
 let schedulerStarted = false;
 
+/**
+ * Выдаёт роль создателя аккаунту из OWNER_EMAIL. Возвращает число изменённых строк.
+ *
+ * Роль выдаёт конфигурация, а не руки: на сервере, куда нет доступа к БД,
+ * OWNER_EMAIL — единственный способ получить вечный доступ. UPDATE идемпотентен
+ * (повторный старт ничего не меняет) и не трогает plan: роль и витрина плана
+ * независимы, поэтому возврат оплаты доступ создателя не гасит.
+ *
+ * Роль только выдаётся, но не снимается: молча понизить человека, которого
+ * владелец добавил в создатели вручную, опаснее, чем лишняя строка в БД.
+ *
+ * Требуется подтверждённая почта: сменить email на OWNER_EMAIL может любой, кто
+ * знает свой пароль, и без этого условия такой человек получил бы вечный доступ
+ * при ближайшем рестарте. Подтверждение приходит на ящик, которого у него нет.
+ * Без SMTP флаг не сбрасывается (там и так всё локально), поэтому разработка не
+ * ломается.
+ */
+export async function markOwnerFromEnv(): Promise<number> {
+  const ownerEmail = (process.env.OWNER_EMAIL ?? '').trim().toLowerCase();
+  if (!ownerEmail) return 0;
+  const { db } = await import('./db');
+  const res = db
+    .prepare(
+      "UPDATE users SET role = 'owner' WHERE lower(email) = ? AND role <> 'owner' AND email_verified = 1",
+    )
+    .run(ownerEmail);
+  return res.changes;
+}
+
 export async function startNodeRuntime(): Promise<void> {
   process.on('unhandledRejection', (reason) => {
     logError(
@@ -35,6 +64,13 @@ export async function startNodeRuntime(): Promise<void> {
     purgeExpiredAuthRows();
   } catch (err) {
     logError('bootstrap:purge', err);
+  }
+
+  try {
+    const changed = await markOwnerFromEnv();
+    if (changed > 0) logInfo('bootstrap:owner', 'почта владельца помечена ролью owner');
+  } catch (err) {
+    logError('bootstrap:owner', err);
   }
 
   /*

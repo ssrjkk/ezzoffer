@@ -1,5 +1,5 @@
 import { db, type User } from './db';
-import { isPlanActive, planDailyLimit } from './plans';
+import { isPlanActive, dailyLimitFor } from './plans';
 import { DAY_MS, MSK_OFFSET_MS, mskDayKey, mskDayStartMs } from './moscow-day';
 
 export type Stats = {
@@ -80,7 +80,7 @@ export function getStats(userId: number): Stats {
   ).c;
 
   const active = isPlanActive(user);
-  const limit = active ? planDailyLimit(user.plan) : 0;
+  const limit = active ? dailyLimitFor(user) : 0;
 
   const sent = Number(base.sent);
   const viewed = Number(base.viewed);

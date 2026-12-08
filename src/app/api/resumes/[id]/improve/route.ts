@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireUser, unauthorized } from '@/lib/api';
 import { db } from '@/lib/db';
-import { isPlanActive, isTopPlan } from '@/lib/plans';
+import { isPlanActive, hasTopAccess } from '@/lib/plans';
 import { enhanceResume, scoreResume, detectKeywords } from '@/lib/resume-enhance';
 import { enhanceResumeWithAi, enhanceResumeAIFirst, aiConfigured } from '@/lib/ai';
 import { parseParamId } from '@/lib/http';
@@ -26,11 +26,13 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
    * ключ в цикле — rate-limit (20/час) лишь растягивал бы это во времени.
    * 402, а не 403: дело не в запрете, а в оплате — семантически точно.
    *
-   * Тариф читается из БД, а не из объекта сессии: сессия — снимок на момент
-   * входа, а срок мог истечь после. Тот же приём, что в applications route.
+   * Тариф и роль читаются из БД, а не из объекта сессии: сессия — снимок на
+   * момент входа, а срок мог истечь после. Тот же приём, что в applications
+   * route. Поля выбираются поимённо — значит, role нужно дописать в SELECT явно,
+   * иначе hasTopAccess не увидит создателя и пошлёт его в платёжные ветки.
    */
-  const fresh = db.prepare('SELECT plan, plan_expires_at FROM users WHERE id = ?').get(user.id) as
-    { plan: string; plan_expires_at: number | null } | undefined;
+  const fresh = db.prepare('SELECT plan, plan_expires_at, role FROM users WHERE id = ?').get(user.id) as
+    { plan: string; plan_expires_at: number | null; role: 'user' | 'owner' } | undefined;
   if (!fresh || !isPlanActive(fresh)) {
     return NextResponse.json(
       {
@@ -71,7 +73,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
    * 402, а не 403: дело в оплате, как и у базового улучшения выше. Текст
    * называет конкретный тариф, иначе человек гадает, чего ему не хватает.
    */
-  if (aiFirst && !isTopPlan(fresh.plan)) {
+  if (aiFirst && !hasTopAccess(fresh)) {
     return NextResponse.json(
       {
         error:
@@ -97,7 +99,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
    * стандартное AI/правила — то есть на обычную лимитированную услугу.
    * Иначе флагом ai-first можно было бы жечь ключ владельца без счёта.
    */
-  const aiFirstUnlimited = aiFirst && isTopPlan(fresh.plan) && aiConfigured();
+  const aiFirstUnlimited = aiFirst && hasTopAccess(fresh) && aiConfigured();
   if (!aiFirstUnlimited) {
     const limiter = rateLimit(`resume-improve:${user.id}`, AI_LIMIT);
     if (!limiter.allowed) {

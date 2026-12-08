@@ -30,6 +30,8 @@ export function fakeUser(over: Partial<User> = {}): User {
     password_hash: DUMMY_HASH,
     created_at: 0,
     plan: 'pro',
+    /** Не создатель по умолчанию: тесты создателя явно зовут loginAs({ role: 'owner' }). */
+    role: 'user',
     plan_period: 14,
     plan_activated_at: 0,
     plan_expires_at: Date.now() + 24 * 60 * 60 * 1000,

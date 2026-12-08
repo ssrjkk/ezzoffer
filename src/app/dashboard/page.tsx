@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { getStats, type Stats } from '@/lib/stats';
-import { isPlanActive, planDailyLimit, planLabel, daysLeft } from '@/lib/plans';
+import { isPlanActive, dailyLimitFor, isPermanentFor, planLabel, daysLeft } from '@/lib/plans';
 import { StatsPanel } from '@/components/dashboard/stats-panel';
 import { NextActionsPanel } from '@/components/dashboard/next-actions';
 import { nextActions } from '@/lib/pipeline';
@@ -19,8 +19,9 @@ export default async function DashboardPage() {
   const stats = getStats(user.id);
   const actions = nextActions(user.id);
   const active = isPlanActive(user);
-  const limit = planDailyLimit(user.plan);
+  const limit = dailyLimitFor(user);
   const days = daysLeft(user);
+  const expiry = isPermanentFor(user) ? 'без срока' : `осталось ${days} дн.`;
 
   return (
     <div className="space-y-8">
@@ -42,7 +43,7 @@ export default async function DashboardPage() {
             </div>
             <p className="mt-2 max-w-xl font-mono text-xs leading-relaxed text-muted sm:text-sm">
               {active
-                ? `Тариф «${planLabel(user)}» · ${limit} откликов/день · осталось ${days} дн.`
+                ? `Тариф «${planLabel(user)}» · ${limit} откликов/день · ${expiry}`
                 : 'Активируйте пробный период, чтобы запустить автоматические отклики.'}
             </p>
           </div>

@@ -30,6 +30,22 @@ type HhVacancy = {
 
 type ImportPayload = { body: string; count: number };
 
+/**
+ * Причины пропуска черновика словами человека, а не ключами роута.
+ *
+ * Список держится здесь, а не приходит с сервера: сервер обязан возвращать
+ * стабильные ключи (по ним пишутся тесты), а текст — дело интерфейса.
+ */
+const DRAFT_SKIP_LABELS: Record<string, string> = {
+  'already-sent': 'отмечено отправленным',
+  'applied-on-source': 'отклик уже есть в снимке',
+  'has-message': 'черновик уже сохранён',
+  'not-in-catalog': 'вакансии нет в каталоге',
+  'no-vacancy-text': 'в снимке нет текста вакансии',
+  'no-resume': 'нет резюме',
+  'no-overlap': 'нет совпадений с резюме',
+};
+
 function prepareImport(text: string): ImportPayload {
   const splitInstruction = 'Снимок больше 200 000 символов. Разделите его на несколько JSON-файлов и импортируйте каждый отдельно.';
   if (text.length > maxImportCharacters) throw new Error(splitInstruction);
@@ -247,6 +263,9 @@ export function BookmarksList({ bookmarks }: { bookmarks: BookmarkItem[] }) {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [draftsBusy, setDraftsBusy] = useState(false);
+  const [draftsError, setDraftsError] = useState<string | null>(null);
+  const [draftsNotice, setDraftsNotice] = useState<string | null>(null);
   const gone = items.filter((bookmark) => !bookmark.available);
 
   function clearFile() {
@@ -307,6 +326,47 @@ export function BookmarksList({ bookmarks }: { bookmarks: BookmarkItem[] }) {
       requestInFlight.current = false;
       setBusy(false);
       setImporting(false);
+    }
+  }
+
+  async function generateDrafts() {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    setBusy(true);
+    setDraftsBusy(true);
+    setDraftsError(null);
+    setDraftsNotice(null);
+    try {
+      const response = await fetch('/api/bookmarks/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit: 200 }),
+      });
+      const data = await response.json().catch(() => null) as {
+        generated?: number;
+        skipped?: Record<string, number>;
+        error?: string;
+      } | null;
+      if (!response.ok || typeof data?.generated !== 'number') {
+        throw new Error(data?.error || 'Не удалось собрать черновики. Попробуйте снова.');
+      }
+      const refreshed = await fetch('/api/bookmarks', { cache: 'no-store' });
+      const list = await refreshed.json().catch(() => null) as { bookmarks?: BookmarkItem[] } | null;
+      if (refreshed.ok && Array.isArray(list?.bookmarks)) setItems(list.bookmarks);
+      const skipped = Object.entries(data.skipped ?? {})
+        .map(([reason, count]) => `${DRAFT_SKIP_LABELS[reason] ?? reason} — ${count}`)
+        .join('; ');
+      setDraftsNotice(
+        data.generated > 0
+          ? `Черновиков собрано: ${data.generated}${skipped ? `. Пропущено: ${skipped}` : ''}. На hh не отправлено ничего — тексты лежат в закладках.`
+          : `Черновиков не добавлено${skipped ? `. Пропущено: ${skipped}` : ''}.`,
+      );
+    } catch (err) {
+      setDraftsError(err instanceof Error ? err.message : 'Не удалось подтвердить сборку черновиков.');
+    } finally {
+      requestInFlight.current = false;
+      setBusy(false);
+      setDraftsBusy(false);
     }
   }
 
@@ -380,6 +440,34 @@ export function BookmarksList({ bookmarks }: { bookmarks: BookmarkItem[] }) {
         </div>
         <StatusMessage tone="error">{importError}</StatusMessage>
         <StatusMessage tone="success">{importNotice}</StatusMessage>
+      </Panel>
+
+      <Panel className="space-y-4">
+        <div>
+          <h2 className="font-serif text-lg leading-snug text-ink">Черновики по избранному</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted">
+            Письмо собирается под каждую вакансию отдельно: берутся те требования из её текста,
+            которые встречаются в вашем резюме, и вслух называется то, чего в нём нет.
+            Ничего не уходит на hh — черновик появляется в поле «Черновик отклика» у закладки,
+            и отправляете вы сами.
+          </p>
+        </div>
+        <p className="text-xs leading-relaxed text-muted">
+          Вакансии без текста в снимке пропускаются: сочинять по одному названию смысла нет.
+          Уже сохранённый черновик не перезаписывается.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={`${btnPrimary} ${focusCls}`}
+            disabled={busy || items.length === 0}
+            onClick={() => void generateDrafts()}
+          >
+            {draftsBusy ? 'Собираем…' : 'Собрать черновики'}
+          </button>
+        </div>
+        <StatusMessage tone="error">{draftsError}</StatusMessage>
+        <StatusMessage tone="success">{draftsNotice}</StatusMessage>
       </Panel>
 
       {items.length === 0 ? (

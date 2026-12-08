@@ -115,6 +115,26 @@ export function migrateUserMode(instance: Pick<Database.Database, 'exec' | 'prep
 }
 
 /**
+ * Роль создателя.
+ *
+ * `owner` отделён от тарифа намеренно: права выдаёт платёж, и они заканчиваются
+ * (истекают, гасятся возвратом через syncUserPlan). Доступ создателя — не льгота
+ * за деньги, а свойство владения сервисом, поэтому он живёт в своей колонке и не
+ * участвует в пересчёте витрины users.plan.
+ *
+ * CHECK, как у mode: мусорная роль не должна превращаться в «почти owner».
+ * Отдельная миграция, а не правка CREATE TABLE: старые базы у людей живут.
+ */
+export function migrateUserRole(instance: Pick<Database.Database, 'exec' | 'prepare'>): void {
+  const cols = instance.prepare('PRAGMA table_info(users)').all() as { name: string }[];
+  if (cols.some((c) => c.name === 'role')) return;
+  instance.exec(
+    "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' " +
+      "CHECK (role IN ('user','owner'))",
+  );
+}
+
+/**
  * Группировка A/B-вариантов одного резюме (Фаза 7).
  *
  * `variant_group` — идентификатор группы вариантов; NULL у обычного резюме,

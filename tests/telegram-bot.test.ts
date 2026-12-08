@@ -12,6 +12,7 @@ function user(over: Partial<User> = {}): User {
     password_hash: 'h',
     created_at: 0,
     plan: 'pro',
+    role: 'user',
     plan_period: 14,
     plan_activated_at: 0,
     plan_expires_at: Date.now() + 10 * 24 * 3600 * 1000,

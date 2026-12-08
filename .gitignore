@@ -50,3 +50,6 @@ test_tmp.txt
 
 # Пакет деплоя собирается локально и в репозиторий не нужен
 deploy-out/
+
+# temporary probe scripts
+.tmpprobe/

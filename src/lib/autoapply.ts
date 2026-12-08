@@ -1,6 +1,6 @@
 import { db, type User } from './db';
 import { mskDayStartMs, MSK_OFFSET_MS, DAY_MS } from './moscow-day';
-import { isPlanActive, planDailyLimit } from './plans';
+import { isPlanActive, dailyLimitFor } from './plans';
 import { matchesSearch, skillsByVacancy, type SearchRow } from './matcher';
 import { getCatalog } from './vacancies';
 import { hhProvider, ALREADY_APPLIED_ERROR } from './vacancies/hh';
@@ -674,11 +674,11 @@ export async function runAutoApply(opts?: {
    * складывала в память процесса хеши паролей и одноразовые токены всех
    * пользователей — чувствительные данные там, где им нечего делать, плюс
    * лишний вес выборки. Список — ровно то, что читает тело цикла, getValidHhToken
-   * и проверки тарифа/режима (см. User и использование user.* ниже).
+   * и проверки тарифа/роли/режима (см. User и использование user.* ниже).
    */
   const users = db
     .prepare(
-      `SELECT id, plan, plan_expires_at, autoapply_paused, hh_token, hh_token_expires_at,
+      `SELECT id, plan, plan_expires_at, role, autoapply_paused, hh_token, hh_token_expires_at,
               hh_refresh_token, hh_resume_id, telegram_chat_id, mode
        FROM users`,
     )
@@ -772,7 +772,7 @@ export async function runAutoApply(opts?: {
       continue;
     }
     if (!isPlanActive(user)) continue;
-    const limit = planDailyLimit(user.plan);
+    const limit = dailyLimitFor(user);
     if (limit <= 0) continue;
 
     // Пользователь поставил автоотклики на паузу.
@@ -1582,7 +1582,7 @@ export async function applyToVacancy(
     };
   }
 
-  const limit = planDailyLimit(user.plan);
+  const limit = dailyLimitFor(user);
   if (todayCount(user.id) >= limit) {
     return { ok: false, kind: 'rate_limit', error: `Дневной лимит тарифа исчерпан (${limit})` };
   }

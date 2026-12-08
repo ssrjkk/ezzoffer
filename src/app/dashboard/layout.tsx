@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
-import { isPlanActive, planDailyLimit, planLabel, daysLeft } from '@/lib/plans';
-import { catalogItem } from '@/lib/payments/catalog';
+import { isPlanActive, dailyLimitFor, isPermanentFor, planLabel, daysLeft } from '@/lib/plans';
 import { DashboardNav } from '@/components/dashboard/nav';
 import { MobileNav } from '@/components/dashboard/mobile-nav';
 import { DemoBanner } from '@/components/dashboard/demo-banner';
@@ -23,8 +22,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
     planLabel: planLabel(user),
     planActive: active,
     planDays: daysLeft(user),
-    planLimit: active ? planDailyLimit(user.plan) : 0,
-    planPermanent: Boolean(catalogItem(user.plan)?.permanent),
+    planLimit: active ? dailyLimitFor(user) : 0,
+    planPermanent: isPermanentFor(user),
   };
 
   /*

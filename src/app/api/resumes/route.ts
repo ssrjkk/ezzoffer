@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireUser, unauthorized, readJson } from '@/lib/api';
 import { db } from '@/lib/db';
-import { isPlanActive, planLabel, planResumeLimit } from '@/lib/plans';
+import { isPlanActive, planLabel, resumeLimitFor } from '@/lib/plans';
 import { getValidHhToken } from '@/lib/hh-oauth';
 import { fetchHhResumeContent } from '@/lib/hh-resumes';
 import { NO_STORE_HEADERS } from '@/lib/http';
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
-  const resumeLimit = planResumeLimit(user.plan);
+  const resumeLimit = resumeLimitFor(user);
   if (resumeLimit > 0) {
     const { c } = db
       .prepare('SELECT COUNT(*) AS c FROM resumes WHERE user_id = ?')

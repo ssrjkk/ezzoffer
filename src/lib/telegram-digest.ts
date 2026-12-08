@@ -2,7 +2,7 @@ import { db } from './db';
 import { notifyUser, sendTelegramMessage, escapeHtml } from './telegram';
 import { mainKeyboard } from './telegram-keyboard';
 import { hhConfigured } from './hh-oauth';
-import { planLabel } from './plans';
+import { isOwner, planLabel } from './plans';
 import type { ApplicationRow } from './applications';
 
 /**
@@ -170,13 +170,24 @@ const WARN_BEFORE_MS = 3 * 24 * 60 * 60 * 1000;
 export async function sendExpiryWarnings(now: number = Date.now()): Promise<number> {
   const users = db
     .prepare(
-      `SELECT id, plan, plan_expires_at FROM users
+      `SELECT id, plan, plan_expires_at, role FROM users
        WHERE plan_expires_at IS NOT NULL AND plan_expires_at > ?
          AND telegram_chat_id IS NOT NULL`,
     )
-    .all(now) as { id: number; plan: string; plan_expires_at: number }[];
+    .all(now) as {
+    id: number;
+    plan: string;
+    plan_expires_at: number;
+    role: 'user' | 'owner';
+  }[];
   let sent = 0;
   for (const u of users) {
+    /*
+     * Создателя не предупреждаем: его доступ не заканчивается (plans.isOwner),
+     * поэтому «продлите, чтобы автоотклики не встали» было бы ложью в личке.
+     * Купленный тариф у роли — витрина, а не источник прав.
+     */
+    if (isOwner(u)) continue;
     const left = u.plan_expires_at - now;
     if (left <= 0 || left > WARN_BEFORE_MS) continue;
     const key = `plan:warned:${u.id}:${u.plan_expires_at}`;

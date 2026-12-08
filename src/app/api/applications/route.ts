@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireUser, unauthorized, readJson, badRequest } from '@/lib/api';
 import { db, type User } from '@/lib/db';
 import { mskDayStartMs } from '@/lib/moscow-day';
-import { isPlanActive, planDailyLimit } from '@/lib/plans';
+import { isPlanActive, dailyLimitFor } from '@/lib/plans';
 import { listApplicationsPage, serializeApplication, type ApplicationRow } from '@/lib/applications';
 import { getVacancyBySlug } from '@/lib/vacancies';
 import { sanitizeExternalUrl } from '@/lib/vacancies/util';
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const limit = planDailyLimit(user.plan);
+  const limit = dailyLimitFor(user);
   const sentToday = todayCount(user.id);
   if (limit > 0 && sentToday >= limit) {
     // Срок — до полуночи МСК: клиент показывает «попробуйте завтра в 00:00»,

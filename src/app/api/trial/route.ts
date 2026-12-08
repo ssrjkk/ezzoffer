@@ -19,12 +19,19 @@ export async function POST() {
    *
    * Вечный тариф отсекается до UPDATE через каталог: в SQL его не выразить,
    * «постоянный» — свойство каталога, а не строки. Проверка через isPlanActive
-   * осталась — пробник по-прежнему не сносит оплаченное «навсегда».
+   * осталась — пробник по-прежнему не сносит оплаченное «навсегда». Роль в
+   * выборке для того же: создатель активен при любом plan, и пробник затёр бы
+   * его витрину на 'trial'.
    */
   const fresh = db
-    .prepare('SELECT plan, plan_expires_at, trial_started_at FROM users WHERE id = ?')
+    .prepare('SELECT plan, plan_expires_at, trial_started_at, role FROM users WHERE id = ?')
     .get(user.id) as
-    | { plan: string; plan_expires_at: number | null; trial_started_at: number | null }
+    | {
+        plan: string;
+        plan_expires_at: number | null;
+        trial_started_at: number | null;
+        role: 'user' | 'owner';
+      }
     | undefined;
   if (!fresh) {
     return NextResponse.json({ error: 'Требуется авторизация' }, { status: 401 });
