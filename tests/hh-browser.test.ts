@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   browserAppliesFor,
   classifyHhScreen,
+  hhSearchUrl,
   hhVacancyPageUrl,
   runApplyFlow,
+  vacancyIdFromHref,
   type HhBrowserPage,
 } from '../src/lib/hh-browser';
 
@@ -36,6 +38,9 @@ function page(script: {
       if (!script.response) return false;
       step = Math.min(step + 1, script.screens.length - 1);
       return true;
+    },
+    async chooseResume() {
+      return false;
     },
     async fillLetter() {
       return true;
@@ -118,6 +123,15 @@ test('без подтверждения отклик не считается о�
   });
   const result = await runApplyFlow(fake, 'https://hh.ru/vacancy/9');
   assert.equal(result.status, 'unconfirmed');
+});
+
+test('поиск собирает адрес выдачи и id вакансии', () => {
+  assert.equal(
+    hhSearchUrl({ text: 'react', areaId: 1, limit: 20 }),
+    'https://hh.ru/search/vacancy?text=react&area=1&order_by=publication_time&items_on_page=20',
+  );
+  assert.equal(vacancyIdFromHref('https://hh.ru/vacancy/139442840?query=js'), '139442840');
+  assert.equal(vacancyIdFromHref('/employer/1'), null);
 });
 
 test('вход и уже отправленный отклик', () => {

@@ -27,6 +27,8 @@ export interface HhBrowserPage {
   text(): Promise<string>;
   /** Открыть форму отклика с карточки вакансии. false — кнопки нет. */
   openResponse(): Promise<boolean>;
+  /** Выбрать резюме с этим id, если на форме есть список. false — не нашли. */
+  chooseResume(resumeId: string): Promise<boolean>;
   fillLetter(message: string): Promise<boolean>;
   hasBlockingQuestions(): Promise<boolean>;
   submit(): Promise<boolean>;
@@ -142,6 +144,7 @@ export async function runApplyFlow(
   page: HhBrowserPage,
   vacancyUrl: string,
   message?: string,
+  resumeId?: string,
 ): Promise<BrowserFlowResult> {
   if (!hhHost(vacancyUrl) || !/\/vacancy\/\d+/.test(vacancyUrl)) {
     return { status: 'unconfirmed', detail: 'некорректный адрес вакансии hh.ru' };
@@ -157,6 +160,9 @@ export async function runApplyFlow(
   const openedScreen = await readScreen(page, 'after');
   if (openedScreen) return openedScreen;
   if (await page.hasBlockingQuestions()) return { status: 'questions' };
+
+  const wanted = resumeId?.trim();
+  if (wanted) await page.chooseResume(wanted);
 
   const letter = message?.trim();
   if (letter) await page.fillLetter(letter.slice(0, 5000));
@@ -251,6 +257,14 @@ function adapt(page: PwPage): HhBrowserPage {
       await page.waitForTimeout(700);
       return true;
     },
+    async chooseResume(resumeId: string) {
+      if (!/^[a-zA-Z0-9]+$/.test(resumeId)) return false;
+      const hit = page.locator(`a[href*="/resume/${resumeId}"]`);
+      if ((await hit.count()) === 0) return false;
+      await hit.first().click({ timeout: 5_000 });
+      await page.waitForTimeout(300);
+      return true;
+    },
     async fillLetter(text: string) {
       const toggle = page.locator(LETTER_TOGGLE);
       const existing = page.locator(LETTER_INPUT);
@@ -285,7 +299,11 @@ function adapt(page: PwPage): HhBrowserPage {
 }
 
 /** Один отклик в сохранённом профиле. Браузер закрывается после попытки. */
-export function applyWithBrowser(vacancyUrl: string, message?: string): Promise<BrowserFlowResult> {
+export function applyWithBrowser(
+  vacancyUrl: string,
+  message?: string,
+  resumeId?: string,
+): Promise<BrowserFlowResult> {
   return exclusive(async () => {
     let chromium: { launchPersistentContext(dir: string, opts: object): Promise<{ pages(): PwPage[]; newPage(): Promise<PwPage>; close(): Promise<void> }> };
     try {
@@ -307,7 +325,7 @@ export function applyWithBrowser(vacancyUrl: string, message?: string): Promise<
     }
     try {
       const page = context.pages()[0] ?? (await context.newPage());
-      return await runApplyFlow(adapt(page), vacancyUrl, message);
+      return await runApplyFlow(adapt(page), vacancyUrl, message, resumeId);
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'сбой браузера';
       return { status: 'unconfirmed', detail };
@@ -315,4 +333,95 @@ export function applyWithBrowser(vacancyUrl: string, message?: string): Promise<
       await context.close();
     }
   });
+}
+
+export type BrowserVacancyCard = {
+  id: string;
+  title: string;
+  company: string;
+  city: string;
+  salary: string;
+  remote: boolean;
+  url: string;
+};
+
+/** Публичная выдача. Без логина и без профиля, чтобы не трогать сессию откликов. */
+export function hhSearchUrl(query: {
+  text?: string;
+  areaId?: number | null;
+  limit?: number;
+}): string {
+  const params = new URLSearchParams();
+  const text = query.text?.trim();
+  if (text) params.set('text', text);
+  if (query.areaId) params.set('area', String(query.areaId));
+  params.set('order_by', 'publication_time');
+  const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
+  params.set('items_on_page', String(limit));
+  return `https://hh.ru/search/vacancy?${params.toString()}`;
+}
+
+export function vacancyIdFromHref(href: string): string | null {
+  const match = href.match(/\/vacancy\/(\d+)/);
+  return match?.[1] ?? null;
+}
+
+export async function searchVacanciesViaBrowser(query: {
+  text?: string;
+  areaId?: number | null;
+  limit?: number;
+}): Promise<BrowserVacancyCard[]> {
+  const { chromium } = await import('playwright');
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ locale: 'ru-RU', viewport: { width: 1280, height: 900 } });
+    await page.goto(hhSearchUrl(query), { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page
+      .waitForSelector('[data-qa="vacancy-serp__vacancy"]', { timeout: 15_000 })
+      .catch(() => undefined);
+    const body = await page.locator('body').innerText({ timeout: 15_000 });
+    if (/подтвердите, что вы не робот|я не робот|smartcaptcha/i.test(body)) {
+      throw new Error('hh показал проверку на поиске вакансий');
+    }
+    const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
+    const cards = await page.locator('[data-qa="vacancy-serp__vacancy"]').evaluateAll((nodes) =>
+      nodes.map((el) => {
+        const titleA = el.querySelector('[data-qa="serp-item__title"]');
+        const employer = el.querySelector('[data-qa="vacancy-serp__vacancy-employer"]');
+        const address = el.querySelector('[data-qa="vacancy-serp__vacancy-address"]');
+        const compensation = el.querySelector('[data-qa="vacancy-serp__vacancy-compensation"]');
+        const href = titleA?.getAttribute('href') ?? '';
+        const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+        return {
+          href,
+          title: (titleA?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          company: (employer?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          city: (address?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          salary: (compensation?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          remote: /удал[её]н/i.test(text),
+        };
+      }),
+    );
+    const out: BrowserVacancyCard[] = [];
+    for (const card of cards) {
+      const id = vacancyIdFromHref(card.href);
+      if (!id || !card.title) continue;
+      const absolute = card.href.startsWith('http')
+        ? card.href.split('?')[0]!
+        : `https://hh.ru/vacancy/${id}`;
+      out.push({
+        id,
+        title: card.title,
+        company: card.company,
+        city: card.city,
+        salary: card.salary,
+        remote: card.remote,
+        url: absolute,
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } finally {
+    await browser.close();
+  }
 }

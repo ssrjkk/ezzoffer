@@ -12,7 +12,7 @@ import { httpFetch, parseJson } from '../http-client';
 import { getHhAppToken, hhSearchConfigured } from '../hh-app-token';
 import { resolveAreaId } from '../hh-areas';
 import { logError } from '../logger';
-import { applyWithBrowser, hhVacancyPageUrl, type BrowserFlowResult } from '../hh-browser';
+import { applyWithBrowser, hhVacancyPageUrl, searchVacanciesViaBrowser, browserApplyEnabled, type BrowserFlowResult, type BrowserVacancyCard } from '../hh-browser';
 
 const BASE = 'https://api.hh.ru/vacancies';
 const FETCH_TIMEOUT = 25_000;
@@ -137,6 +137,34 @@ export function mapHhVacancy(raw: HhVacancyRaw): Vacancy | null {
  * её статусы, и отклик навсегда невидим в статистике.
  */
 export const ALREADY_APPLIED_ERROR = 'Отклик уже отправлен ранее — повтор не нужен';
+
+function vacancyFromCard(card: BrowserVacancyCard): Vacancy {
+  return {
+    slug: `hh-${card.id}`,
+    source: 'hh',
+    source_id: card.id,
+    title: card.title,
+    company: card.company || 'Компания',
+    salary: card.salary || 'по договорённости',
+    salary_min: null,
+    salary_max: null,
+    level: inferLevel(card.title),
+    format: card.remote ? 'Удалённо' : 'В офисе',
+    city: card.city || 'Россия',
+    posted: 'сегодня',
+    // В карточке выдачи нет точной даты. Сортировка страницы — по публикации,
+    // поэтому первая страница годится для окна «не старше двух дней».
+    published_at: Date.now(),
+    category: 'Работа',
+    about: 'Описание доступно на hh.ru.',
+    responsibilities: [],
+    requirements: [],
+    bonus: [],
+    source_url: sanitizeExternalUrl(card.url) ?? `https://hh.ru/vacancy/${card.id}`,
+    contact_email: null,
+    contact_phone: null,
+  };
+}
 
 function browserResult(result: BrowserFlowResult): VacancyApplyResult {
   switch (result.status) {
@@ -344,7 +372,7 @@ export const hhProvider: VacancyProvider = {
    * Теперь у провайдера два независимых признака, и автоотклик смотрит на
    * applyCanRun(), а обновление каталога — на isAvailable().
    */
-  isAvailable: () => hhSearchConfigured(),
+  isAvailable: () => hhSearchConfigured() || browserApplyEnabled(),
 
   /** Можно ли отправить отклик (нужен пользовательский токен и резюме). */
   canApply(userToken: string | null, resumeId: string | null): boolean {
@@ -357,7 +385,7 @@ export const hhProvider: VacancyProvider = {
       if (!url) {
         return { ok: false, kind: 'other', error: 'У вакансии нет адреса на hh.ru' };
       }
-      return browserResult(await applyWithBrowser(url, ctx.message));
+      return browserResult(await applyWithBrowser(url, ctx.message, ctx.resumeId));
     }
     /*
      * Отправка идёт ТОЛЬКО пользовательским токеном: отклик уходит от имени
@@ -447,14 +475,32 @@ export const hhProvider: VacancyProvider = {
   async fetchVacancies(query: VacancyQuery): Promise<VacancyFetchResult> {
     const token = await getHhAppToken();
     if (!token) {
-      return {
-        vacancies: [],
-        provider: 'hh',
-        ok: false,
-        error: hhSearchConfigured()
-          ? 'hh.ru не выдал токен приложения'
-          : 'Нет HH_CLIENT_ID/HH_CLIENT_SECRET — поиск по hh.ru недоступен',
-      };
+      if (!browserApplyEnabled()) {
+        return {
+          vacancies: [],
+          provider: 'hh',
+          ok: false,
+          error: hhSearchConfigured()
+            ? 'hh.ru не выдал токен приложения'
+            : 'Нет HH_CLIENT_ID/HH_CLIENT_SECRET — поиск по hh.ru недоступен',
+        };
+      }
+      try {
+        const areaId = await resolveAreaId(query.city);
+        const cards = await searchVacanciesViaBrowser({
+          ...(query.text ? { text: query.text } : {}),
+          areaId,
+          ...(query.limit ? { limit: query.limit } : {}),
+        });
+        return { vacancies: cards.map(vacancyFromCard), provider: 'hh', ok: true };
+      } catch (err) {
+        return {
+          vacancies: [],
+          provider: 'hh',
+          ok: false,
+          error: err instanceof Error ? err.message : 'поиск hh в браузере не удался',
+        };
+      }
     }
 
     const want = Math.min(Math.max(1, query.limit ?? 50), MAX_PER_PAGE * MAX_PAGES);
