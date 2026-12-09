@@ -1,4 +1,5 @@
 import { mainKeyboard, commandKeyboard, keyboardFor, slugHash, DYNAMIC_LABELS } from './telegram-keyboard';
+import { armAutoApply } from './autoapply-arm';
 import { handleAdminMessage, handleAdminCallback, handleAdminGrant, handleAdminClear } from './telegram-admin';
 
 // Реэкспорт: клавиатуры живут в отдельном модуле, но это часть бота, и
@@ -1424,24 +1425,7 @@ function togglePause(chat: string, paused: boolean): string {
    * важнее, чем выполнить нажатие.
    */
   if (!paused) {
-    const stopUntil = blockedUntil(user.id);
-    if (stopUntil > 0) {
-      return [
-        '<b>Пока нельзя возобновить</b>',
-        '',
-        blockedReason(user.id) || 'hh.ru ограничил доступ к аккаунту',
-        '',
-        'Отклики пойдут сами, как ограничение снимется — отдельно ничего делать не нужно. Снять его можно только на hh.ru: проверьте, нет ли там ограничений или требования подтвердить аккаунт.',
-      ].join('\n');
-    }
-  }
-
-  if (!paused && !isPlanActive(user)) {
-    return [
-      `Тариф «${planLabel(user)}» истёк — сначала продлите его.`,
-      '',
-      'Продлить: /dashboard/settings',
-    ].join('\n');
+    return armAutoApply(user.id).message;
   }
 
   const changed = setPaused(user, paused);
@@ -1450,25 +1434,15 @@ function togglePause(chat: string, paused: boolean): string {
     .get(user.id) as { c: number };
 
   if (!changed) {
-    return paused ? 'Автоотклики уже были на паузе.' : 'Отправка уже была включена.';
-  }
-
-  if (paused) {
-    return [
-      '<b>Автоотклики на паузе ⏸</b>',
-      '',
-      queued.c > 0
-        ? `Остановлю отправку сразу. Активных поисков: ${queued.c} — на возобновлении они вернутся в очередь.`
-        : 'Активных поисков нет, так что ничего не теряется.',
-    ].join('\n');
+    return 'Автоотклики уже были на паузе.';
   }
 
   return [
-    '<b>Отправка возобновлена ✅</b>',
+    '<b>Автоотклики на паузе ⏸</b>',
     '',
     queued.c > 0
-      ? `Активных поисков: ${queued.c}. Следующий прогон — в ближайшие минуты.`
-      : 'Но активных поисков нет: создайте поиск, иначе откликаться не на что.',
+      ? `Остановлю отправку сразу. Активных поисков: ${queued.c} — кнопка «Запустить автоотклики» вернёт их в очередь.`
+      : 'Активных поисков нет, так что ничего не теряется.',
   ].join('\n');
 }
 

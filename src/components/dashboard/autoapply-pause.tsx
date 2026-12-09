@@ -33,6 +33,12 @@ function untilText(at: number): string {
   return formatRelativeDay(at);
 }
 
+function dataTone(notice: string | null): 'error' | 'success' | 'notice' {
+  if (!notice) return 'notice';
+  if (notice.startsWith('Нет') || notice.startsWith('Пока') || notice.startsWith('Тариф')) return 'notice';
+  return 'success';
+}
+
 export function AutoApplyPause({ initialPaused }: { initialPaused: boolean }) {
   const [paused, setPaused] = useState(initialPaused);
   const [busy, setBusy] = useState(false);
@@ -71,21 +77,23 @@ export function AutoApplyPause({ initialPaused }: { initialPaused: boolean }) {
     };
   }, []);
 
-  const toggle = async () => {
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const start = async () => {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      const res = await fetch(paused ? '/api/autoapply/resume' : '/api/autoapply/pause', {
-        method: 'POST',
-      });
+      const res = await fetch('/api/autoapply/start', { method: 'POST' });
       const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? 'Не удалось переключить');
+      if (!res.ok && !data.message) {
+        setError(data.error ?? 'Не удалось запустить');
         return;
       }
-      setPaused(Boolean(data.paused));
+      setNotice(data.message ?? null);
+      if (data.ok) setPaused(false);
     } catch {
-      setError('Не удалось переключить');
+      setError('Не удалось запустить');
     } finally {
       setBusy(false);
     }
@@ -99,7 +107,7 @@ export function AutoApplyPause({ initialPaused }: { initialPaused: boolean }) {
           <p className="mt-1 text-sm text-muted">
             {blocked
               ? 'Отклики остановлены ограничением hh. Пауза ни при чём — состояние снимается только на площадке.'
-              : 'Пауза мгновенно останавливает все автоотклики и активные поиски. Настройки сохраняются.'}
+              : 'Одна кнопка включает живой режим и запускает уже сохранённый поиск.'}
           </p>
         </div>
         <Badge tone={blocked ? 'danger' : paused ? 'warn' : 'success'}>
@@ -143,26 +151,48 @@ export function AutoApplyPause({ initialPaused }: { initialPaused: boolean }) {
       <StatusMessage tone="error" className="mt-3">
         {error}
       </StatusMessage>
+      <StatusMessage tone={dataTone(notice)} className="mt-3">
+        {notice}
+      </StatusMessage>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {/*
-          Кнопка паузы при ограничении бессмысленна: пауза не то состояние, и
-          её снятие ничего не вернёт. Вместо неё — прямое действие туда, где
-          ограничение снимается.
-        */}
         {blocked ? (
           <Link href="/dashboard/settings" className={btnPrimary}>
             Проверить аккаунт hh
           </Link>
         ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={toggle}
-            className={paused ? btnPrimary : btnGhost}
-          >
-            {busy ? 'Сохраняем…' : paused ? 'Возобновить автоотклики' : 'Поставить на паузу'}
-          </button>
+          <>
+            <button type="button" disabled={busy} onClick={start} className={btnPrimary}>
+              {busy ? 'Запускаем…' : 'Запустить автоотклики'}
+            </button>
+            {paused ? null : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  try {
+                    const res = await fetch('/api/autoapply/pause', { method: 'POST' });
+                    const data = await res.json();
+                    if (!res.ok) {
+                      setError(data.error ?? 'Не удалось поставить на паузу');
+                      return;
+                    }
+                    setPaused(true);
+                    setNotice('Автоотклики на паузе.');
+                  } catch {
+                    setError('Не удалось поставить на паузу');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className={btnGhost}
+              >
+                Пауза
+              </button>
+            )}
+          </>
         )}
         <Link
           href="/platform-rules"

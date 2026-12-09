@@ -36,6 +36,7 @@ function fit(text: string, max: number): string {
 export function mainKeyboard(): InlineKeyboard {
   return {
     inline_keyboard: [
+      [{ text: 'Запустить автоотклики', data: 'menu:resume' }],
       [
         { text: 'Подбор вакансий', data: 'menu:search' },
         { text: 'Статистика', data: 'menu:stats' },
@@ -64,8 +65,8 @@ export function commandKeyboard(): InlineKeyboard {
       { text: 'Избранное', data: 'menu:bookmarks' },
     ],
     [
+      { text: 'Запустить автоотклики', data: 'menu:resume' },
       { text: 'Пауза', data: 'menu:pause' },
-      { text: 'Продолжить', data: 'menu:resume' },
     ],
   ];
   /*
