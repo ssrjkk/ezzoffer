@@ -58,7 +58,17 @@ if (process.argv[2] === 'stop') {
 }
 
 const running = readPids().filter(alive);
-if (running.length > 0) {
+const cert = spawnSync(process.execPath, [path.join(root, 'scripts', 'localhost-cert.mjs')], {
+  cwd: root,
+  encoding: 'utf8',
+});
+if (cert.stdout) process.stdout.write(cert.stdout);
+if (cert.stderr) process.stderr.write(cert.stderr);
+if (cert.status !== 0 && cert.status !== 10) process.exit(cert.status ?? 1);
+const renewed = cert.status === 10;
+if (running.length > 0 && renewed) {
+  stop();
+} else if (running.length > 0) {
   console.log(`Уже работает (pid ${running.join(', ')}). Остановить: npm run stay:stop`);
   process.exit(0);
 }
@@ -68,37 +78,7 @@ const log = openSync(logFile, 'a');
 const certDir = path.join(dir, 'https');
 const certFile = path.join(certDir, 'localhost.pem');
 const keyFile = path.join(certDir, 'localhost-key.pem');
-
-function ensureCert() {
-  if (existsSync(certFile) && existsSync(keyFile)) return;
-  mkdirSync(certDir, { recursive: true });
-  const made = spawnSync(
-    'openssl',
-    [
-      'req',
-      '-x509',
-      '-newkey',
-      'rsa:2048',
-      '-sha256',
-      '-days',
-      '825',
-      '-nodes',
-      '-keyout',
-      keyFile,
-      '-out',
-      certFile,
-      '-subj',
-      '/CN=localhost',
-      '-addext',
-      'subjectAltName=DNS:localhost,IP:127.0.0.1',
-    ],
-    { stdio: 'inherit' },
-  );
-  if (made.status !== 0) {
-    console.error('Не удалось выпустить локальный сертификат (нужен openssl).');
-    process.exit(1);
-  }
-}
+const caFile = path.join(certDir, 'ca.pem');
 
 function detach(args, extraEnv = {}) {
   const child = spawn(process.execPath, args, {
@@ -112,7 +92,6 @@ function detach(args, extraEnv = {}) {
   return child.pid;
 }
 
-ensureCert();
 const port = process.env.PORT || '9999';
 const web = detach([
   path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next'),
@@ -128,11 +107,11 @@ const web = detach([
   certFile,
 ]);
 const bot = detach([path.join(root, 'scripts', 'bot-poll.mjs')], {
-  NODE_EXTRA_CA_CERTS: certFile,
+  NODE_EXTRA_CA_CERTS: caFile,
   SITE_URL: process.env.SITE_URL || `https://localhost:${port}`,
 });
 writeFileSync(pidFile, JSON.stringify({ pids: [web, bot], at: new Date().toISOString() }));
 console.log(`Работает без этого окна. Сайт: https://localhost:${port}`);
-console.log('Браузер один раз спросит про сертификат — это нормально, он выпущен только для localhost.');
+console.log('Доверять нужно один раз: data/https/ca.pem. Сертификат сайта обновляется сам.');
 console.log(`Лог: ${logFile}`);
 console.log('Остановить: npm run stay:stop');
