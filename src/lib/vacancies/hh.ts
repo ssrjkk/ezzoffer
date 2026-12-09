@@ -138,7 +138,18 @@ export function mapHhVacancy(raw: HhVacancyRaw): Vacancy | null {
  */
 export const ALREADY_APPLIED_ERROR = 'Отклик уже отправлен ранее — повтор не нужен';
 
+function levelFromCard(card: BrowserVacancyCard): Vacancy['level'] {
+  const fromTitle = inferLevel(card.title);
+  if (fromTitle !== 'Middle') return fromTitle;
+  const exp = card.experience ?? '';
+  if (exp.includes('noExperience')) return 'Intern';
+  if (exp.includes('between1And3')) return 'Junior';
+  if (exp.includes('moreThan6')) return 'Senior';
+  return 'Middle';
+}
+
 function vacancyFromCard(card: BrowserVacancyCard): Vacancy {
+  const about = card.snippet || 'Описание доступно на hh.ru.';
   return {
     slug: `hh-${card.id}`,
     source: 'hh',
@@ -146,9 +157,9 @@ function vacancyFromCard(card: BrowserVacancyCard): Vacancy {
     title: card.title,
     company: card.company || 'Компания',
     salary: card.salary || 'по договорённости',
-    salary_min: null,
-    salary_max: null,
-    level: inferLevel(card.title),
+    salary_min: card.salaryMin,
+    salary_max: card.salaryMax,
+    level: levelFromCard(card),
     format: card.remote ? 'Удалённо' : 'В офисе',
     city: card.city || 'Россия',
     posted: 'сегодня',
@@ -156,9 +167,9 @@ function vacancyFromCard(card: BrowserVacancyCard): Vacancy {
     // поэтому первая страница годится для окна «не старше двух дней».
     published_at: Date.now(),
     category: 'Работа',
-    about: 'Описание доступно на hh.ru.',
+    about,
     responsibilities: [],
-    requirements: [],
+    requirements: card.snippet ? [card.snippet] : [],
     bonus: [],
     source_url: sanitizeExternalUrl(card.url) ?? `https://hh.ru/vacancy/${card.id}`,
     contact_email: null,

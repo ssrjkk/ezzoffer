@@ -231,7 +231,12 @@ async function openHhLink(page: PwPage, locator: PwLocator): Promise<boolean> {
   } else {
     await locator.first().click({ timeout: 10_000 });
   }
-  await page.waitForTimeout(700);
+  await page
+    .waitForSelector(
+      '[data-qa="vacancy-response-submit-popup"], [data-qa="vacancy-response-popup-form-letter-input"], [data-qa="account-login-form"], [data-qa="task-body"]',
+      { timeout: 12_000 },
+    )
+    .catch(() => undefined);
   return true;
 }
 
@@ -341,9 +346,27 @@ export type BrowserVacancyCard = {
   company: string;
   city: string;
   salary: string;
+  salaryMin: number | null;
+  salaryMax: number | null;
   remote: boolean;
+  experience: string | null;
+  snippet: string;
   url: string;
 };
+
+/** «от 270 000» / «270 000–350 000» из текста карточки. */
+export function parseRubRange(text: string): { min: number | null; max: number | null } {
+  const clean = text.replace(/\u00a0/g, ' ');
+  const nums = [...clean.matchAll(/(\d[\d ]{2,})/g)]
+    .map((m) => Number(m[1]!.replace(/ /g, '')))
+    .filter((n) => Number.isFinite(n) && n >= 1000);
+  if (nums.length === 0) return { min: null, max: null };
+  const hasFrom = /(^|\s)от\s/i.test(clean);
+  const hasTo = /(^|\s)до\s/i.test(clean);
+  if (nums.length >= 2) return { min: nums[0]!, max: nums[1]! };
+  if (hasTo && !hasFrom) return { min: null, max: nums[0]! };
+  return { min: nums[0]!, max: null };
+}
 
 /** Публичная выдача. Без логина и без профиля, чтобы не трогать сессию откликов. */
 export function hhSearchUrl(query: {
@@ -390,6 +413,7 @@ export async function searchVacanciesViaBrowser(query: {
         const employer = el.querySelector('[data-qa="vacancy-serp__vacancy-employer"]');
         const address = el.querySelector('[data-qa="vacancy-serp__vacancy-address"]');
         const compensation = el.querySelector('[data-qa="vacancy-serp__vacancy-compensation"]');
+        const experience = el.querySelector('[data-qa^="vacancy-serp__vacancy-work-experience"]');
         const href = titleA?.getAttribute('href') ?? '';
         const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
         return {
@@ -398,6 +422,8 @@ export async function searchVacanciesViaBrowser(query: {
           company: (employer?.textContent ?? '').replace(/\s+/g, ' ').trim(),
           city: (address?.textContent ?? '').replace(/\s+/g, ' ').trim(),
           salary: (compensation?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          experience: experience?.getAttribute('data-qa') ?? null,
+          snippet: text.slice(0, 500),
           remote: /удал[её]н/i.test(text),
         };
       }),
@@ -409,13 +435,18 @@ export async function searchVacanciesViaBrowser(query: {
       const absolute = card.href.startsWith('http')
         ? card.href.split('?')[0]!
         : `https://hh.ru/vacancy/${id}`;
+      const money = parseRubRange(card.salary || (card.snippet.includes('₽') ? card.snippet : ''));
       out.push({
         id,
         title: card.title,
         company: card.company,
         city: card.city,
         salary: card.salary,
+        salaryMin: money.min,
+        salaryMax: money.max,
         remote: card.remote,
+        experience: card.experience,
+        snippet: card.snippet,
         url: absolute,
       });
       if (out.length >= limit) break;

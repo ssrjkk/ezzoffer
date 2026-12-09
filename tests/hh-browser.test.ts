@@ -5,6 +5,7 @@ import {
   classifyHhScreen,
   hhSearchUrl,
   hhVacancyPageUrl,
+  parseRubRange,
   runApplyFlow,
   vacancyIdFromHref,
   type HhBrowserPage,
@@ -123,6 +124,12 @@ test('без подтверждения отклик не считается о�
   });
   const result = await runApplyFlow(fake, 'https://hh.ru/vacancy/9');
   assert.equal(result.status, 'unconfirmed');
+});
+
+test('зарплата из карточки', () => {
+  assert.deepEqual(parseRubRange('от 270 000 ₽ за месяц, на руки'), { min: 270000, max: null });
+  assert.deepEqual(parseRubRange('100 000 – 200 000 ₽'), { min: 100000, max: 200000 });
+  assert.deepEqual(parseRubRange('до 180 000 ₽'), { min: null, max: 180000 });
 });
 
 test('поиск собирает адрес выдачи и id вакансии', () => {
