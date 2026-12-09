@@ -252,3 +252,36 @@ curl http://localhost:3000/api/hh/status
 1. Проверьте `TELEGRAM_BOT_TOKEN` — он должен быть от @BotFather, не от другого бота
 2. Для polling: запущен ли `npm run bot:poll` (не упал ли процесс)
 3. Для webhook: проверить `curl https://api.telegram.org/botTOKEN/getWebhookInfo`
+
+---
+
+## 7. CI/CD
+
+Два независимых контура, оба после зелёного CI на `main`:
+
+- **Витрина** — workflow `Publish public site to Pages`. На [ssrjkk.github.io/ezzoffer](https://ssrjkk.github.io/ezzoffer/) уезжает только статика. Кабинета и бота там нет.
+- **Приложение** — workflow `Deploy app`. Собирает образ `ghcr.io/ssrjkk/ezzoffer` (теги `main` и полный sha коммита). Секреты и `ezoffer.db` в образ не попадают.
+
+Машина на Fly обновляется тем же workflow, только если в секретах репозитория есть `FLY_API_TOKEN` (Settings → Secrets and variables → Actions). Без токена шаг пишет notice и не притворяется, что сайт выкатился.
+
+Секреты самого приложения в GitHub Actions не хранятся. На уже созданном приложении Fly:
+
+```bash
+fly secrets set \
+  OWNER_EMAIL=you@example.com \
+  TELEGRAM_BOT_TOKEN=... \
+  TELEGRAM_WEBHOOK_SECRET=... \
+  OWNER_ID=... \
+  SITE_URL=https://ezzoffer.fly.dev
+```
+
+Том `ezdata` и одна машина заданы в `fly.toml`. Второй инстанс подключать нельзя: SQLite один писатель.
+
+Забрать образ на свой сервер:
+
+```bash
+docker pull ghcr.io/ssrjkk/ezzoffer:main
+```
+
+Если пакет остался приватным, в Packages смените видимость на public либо войдите в GHCR токеном с `read:packages`.
+

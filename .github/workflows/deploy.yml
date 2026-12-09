@@ -1,0 +1,113 @@
+# Прод-приложение: образ и, если задан токен, машина на Fly.
+#
+# GitHub Pages (pages.yml) публикует только статическую витрину. Кабинет,
+# бот и SQLite там не живут: им нужен процесс и диск. Этот workflow
+# стартует после успешного CI на main и делает две разные вещи:
+#
+# 1. Кладёт образ в GHCR. Секретов в нём нет: .dockerignore режет .env и
+#    базу, а том с SQLite на сервере не входит в сборку.
+# 2. Если в секретах репозитория есть FLY_API_TOKEN — выкатывает тот же
+#    коммит на Fly (fly.toml: одна машина, том ezdata). Без токена шаг
+#    честно пропускается, а не рисует успешный деплой.
+#
+# Секреты приложения (OWNER_EMAIL, бот, SMTP, ключ токенов) в git и в
+# этот workflow не кладутся. На Fly их задают отдельно: fly secrets set.
+
+name: Deploy app
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# Уже начатую выкладку не отменяем: оборванный docker push оставляет
+# битый тег, а обрыв fly deploy — машину на полпути.
+concurrency:
+  group: deploy-app
+  cancel-in-progress: false
+
+jobs:
+  image:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Имя образа
+        id: meta
+        run: |
+          owner=$(printf '%s' '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')
+          sha='${{ github.event.workflow_run.head_sha || github.sha }}'
+          echo "image=ghcr.io/${owner}/ezzoffer" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Вход в GHCR
+        run: printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Сборка и публикация
+        run: |
+          docker build -t "$IMAGE:$SHA" -t "$IMAGE:main" .
+          docker push "$IMAGE:$SHA"
+          docker push "$IMAGE:main"
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          SHA: ${{ steps.meta.outputs.sha }}
+
+      # Репозиторий публичный, секретов в слоях нет. Публичный пакет можно
+      # забрать на VPS без личного токена. Если у GITHUB_TOKEN нет права
+      # сменить видимость, шаг не валит выкладку: образ уже в реестре.
+      - name: Открыть пакет для чтения
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --request PATCH \
+            --header "Authorization: Bearer ${GITHUB_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            --data '{"visibility":"public"}' \
+            "https://api.github.com/user/packages/container/ezzoffer" \
+            || echo "::notice::Пакет остался приватным. Видимость можно сменить в Packages вручную."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  fly:
+    needs: image
+    if: ${{ needs.image.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.image.outputs.sha }}
+
+      - name: flyctl 0.5.29
+        run: |
+          curl --fail --silent --show-error --location \
+            --output flyctl.tar.gz \
+            https://github.com/superfly/flyctl/releases/download/v0.5.29/flyctl_0.5.29_Linux_x86_64.tar.gz
+          tar -xzf flyctl.tar.gz
+          sudo mv flyctl /usr/local/bin/flyctl
+          flyctl version
+
+      - name: Деплой на Fly
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::notice::FLY_API_TOKEN не задан. Образ ${{ needs.image.outputs.image }}:${{ needs.image.outputs.sha }} опубликован, машина Fly не обновлялась."
+            exit 0
+          fi
+          # --ha=false: вторая машина на одном SQLite даёт database is locked.
+          flyctl deploy --remote-only --app ezzoffer --ha=false
