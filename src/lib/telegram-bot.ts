@@ -1,5 +1,5 @@
 import { mainKeyboard, commandKeyboard, keyboardFor, slugHash, DYNAMIC_LABELS } from './telegram-keyboard';
-import { handleAdminMessage, handleAdminCallback } from './telegram-admin';
+import { handleAdminMessage, handleAdminCallback, handleAdminGrant, handleAdminClear } from './telegram-admin';
 
 // Реэкспорт: клавиатуры живут в отдельном модуле, но это часть бота, и
 // потребители (тесты, превью) обращаются к telegram-bot.
@@ -1272,6 +1272,12 @@ export async function handleUpdate(update: TelegramUpdate): Promise<boolean | nu
    */
   if (parsed.command === 'admin') {
     return handleAdminMessage(chat);
+  }
+  if (parsed.command === 'выдать' || parsed.command === 'grant') {
+    return handleAdminGrant(chat, parsed.args);
+  }
+  if (parsed.command === 'снять' || parsed.command === 'unplan') {
+    return handleAdminClear(chat, parsed.args);
   }
 
   const replyingUser = userByChatId(chat) ?? null;

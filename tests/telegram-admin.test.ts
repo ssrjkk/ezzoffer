@@ -263,3 +263,26 @@ test('упавший Telegram возвращает false, а не молчани
     globalThis.fetch = saved;
   }
 });
+
+test('чужой /выдать не выдаёт тариф и не подтверждает команду', async () => {
+  seedUser({ id: 2, plan: 'none' });
+  await command(STRANGER, '/выдать u2@example.com expert');
+  const last = sent[sent.length - 1]!;
+  assert.match(last.text, /Не знаю команду/);
+  const row = db.prepare('SELECT plan FROM users WHERE id = 2').get() as { plan: string };
+  assert.equal(row.plan, 'none');
+});
+
+test('владелец выдаёт и снимает тариф командой', async () => {
+  seedUser({ id: 2, plan: 'none' });
+  await command(OWNER, '/выдать u2@example.com expert');
+  const granted = db.prepare('SELECT plan, plan_expires_at FROM users WHERE id = 2').get() as {
+    plan: string;
+    plan_expires_at: number | null;
+  };
+  assert.equal(granted.plan, 'expert');
+  assert.ok(granted.plan_expires_at && granted.plan_expires_at > Date.now());
+  await command(OWNER, '/снять u2@example.com');
+  const cleared = db.prepare('SELECT plan FROM users WHERE id = 2').get() as { plan: string };
+  assert.equal(cleared.plan, 'none');
+});

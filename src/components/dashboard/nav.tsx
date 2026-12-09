@@ -16,6 +16,7 @@ import {
   LogOut,
   GraduationCap,
   BriefcaseBusiness,
+  Shield,
 } from 'lucide-react';
 import { Badge } from '@/components/dashboard/ui';
 
@@ -30,6 +31,7 @@ const items = [
   { href: '/dashboard/skills', label: 'Навыки', icon: GraduationCap },
   { href: '/dashboard/consultations', label: 'Консультации', icon: MessageCircle },
   { href: '/dashboard/settings', label: 'Настройки', icon: Settings },
+  { href: '/dashboard/admin', label: 'Админ', icon: Shield, ownerOnly: true },
 ];
 
 /*
@@ -53,6 +55,7 @@ export function DashboardNav({
   planDays,
   planLimit,
   planPermanent,
+  owner,
   onMobile,
   onClose,
 }: {
@@ -64,6 +67,8 @@ export function DashboardNav({
   planLimit: number;
   /** Вечный тариф: вместо «осталось 0 дн.» показывается «без срока». */
   planPermanent?: boolean;
+  /** Пункт админ-панели виден только создателю. */
+  owner?: boolean;
   onMobile?: boolean;
   onClose?: () => void;
 }) {
@@ -104,7 +109,7 @@ export function DashboardNav({
       </div>
 
       <div>
-        {items.map((item) => {
+        {items.filter((item) => !('ownerOnly' in item && item.ownerOnly) || owner).map((item) => {
           const active =
             item.href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(item.href);
           const Icon = item.icon;

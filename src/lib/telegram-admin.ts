@@ -10,16 +10,16 @@ import {
   sendTelegramMessage,
   type InlineKeyboard,
 } from './telegram';
+import { adminPlanOptions, clearPlanByEmail, grantPlanByEmail } from './admin-users';
 import { commandKeyboard } from './telegram-keyboard';
 import { formatShortDateTime } from './format-date';
 
 /**
  * Админ-панель бота: только для владельца.
  *
- * Состав — read-only: пользователи, последний прогон, каталог, токены hh.
- * Кнопок, меняющих состояние (рассылка, перезапуск, ручной прогон), здесь
- * нет намеренно: одна ошибочная нажатая кнопка владельцем страшнее, чем
- * отсутствие кнопки вообще. Действиям место в кабинете с подтверждением.
+ * Состав обзора — цифры без почт и токенов. Выдача и снятие тарифа — отдельные
+ * команды /выдать и /снять: они тоже только для чата владельца и пишут в тот
+ * же журнал прав, что и кабинет. Рассылки и перезапуска здесь нет.
  *
  * Невидимость — часть защиты: /admin нет в BOT_COMMANDS и меню BotFather,
  * чужой чат получает обычное «не знаю команду», неотличимое от опечатки.
@@ -85,6 +85,12 @@ export function adminOverviewText(now = Date.now()): string {
     `Тарифы: ${planLine}`,
     `Откликов сегодня: ${today}`,
     lastLine,
+    '',
+    'Выдать тариф: /выдать почта тариф',
+    'Снять тариф: /снять почта',
+    `Тарифы: ${adminPlanOptions()
+      .map((p) => p.id)
+      .join(', ')}`,
   ].join('\n');
 }
 
@@ -194,6 +200,49 @@ export async function handleAdminMessage(chat: string): Promise<boolean> {
     keyboard: adminKeyboard(),
     html: true,
   });
+}
+
+/**
+ * /выдать почта тариф — только чат владельца.
+ * Чужому отвечаем так же, как на неизвестную команду: панель не подтверждаем.
+ */
+export async function handleAdminGrant(chat: string, args: string): Promise<boolean> {
+  if (!isOwnerChat(chat)) {
+    return sendTelegramMessage(chat, 'Не знаю команду /выдать.');
+  }
+  const [email, planId] = args.trim().split(/\s+/);
+  if (!email || !planId) {
+    return sendTelegramMessage(
+      chat,
+      `Формат: /выдать почта тариф\nТарифы: ${adminPlanOptions()
+        .map((p) => p.id)
+        .join(', ')}`,
+      { html: true },
+    );
+  }
+  const result = grantPlanByEmail(email, planId);
+  if (!result.ok) return sendTelegramMessage(chat, result.error);
+  return sendTelegramMessage(
+    chat,
+    `Готово. ${escapeHtml(result.user.email)} → ${escapeHtml(result.user.plan)}.`,
+    { html: true },
+  );
+}
+
+/** /снять почта — закрыть выданные права и пробник. */
+export async function handleAdminClear(chat: string, args: string): Promise<boolean> {
+  if (!isOwnerChat(chat)) {
+    return sendTelegramMessage(chat, 'Не знаю команду /снять.');
+  }
+  const email = args.trim().split(/\s+/)[0] ?? '';
+  if (!email) return sendTelegramMessage(chat, 'Формат: /снять почта');
+  const result = clearPlanByEmail(email);
+  if (!result.ok) return sendTelegramMessage(chat, result.error);
+  return sendTelegramMessage(
+    chat,
+    `Тариф снят: ${escapeHtml(result.user.email)} сейчас «${escapeHtml(result.user.plan)}».`,
+    { html: true },
+  );
 }
 
 /** Кнопки панели: тоже только владелец, чужим — тихое «недоступно». */

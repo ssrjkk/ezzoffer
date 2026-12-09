@@ -16,6 +16,7 @@ import {
   GraduationCap,
   BriefcaseBusiness,
   ChevronDown,
+  Shield,
 } from 'lucide-react';
 import { Badge } from '@/components/dashboard/ui';
 
@@ -55,6 +56,7 @@ const items = [
   { href: '/dashboard/skills', label: 'Навыки', icon: GraduationCap },
   { href: '/dashboard/consultations', label: 'Консультации', icon: MessageCircle },
   { href: '/dashboard/settings', label: 'Настройки', icon: Settings },
+  { href: '/dashboard/admin', label: 'Админ', icon: Shield, ownerOnly: true },
 ];
 
 export function MobileNav({
@@ -63,6 +65,7 @@ export function MobileNav({
   planDays,
   planLimit,
   planPermanent,
+  owner,
 }: {
   planLabel: string;
   planActive: boolean;
@@ -70,15 +73,17 @@ export function MobileNav({
   planLimit: number;
   /** Вечный тариф: вместо «осталось 0 дн.» показывается «без срока». */
   planPermanent?: boolean;
+  owner?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
+  const visible = items.filter((item) => !('ownerOnly' in item && item.ownerOnly) || owner);
   const active =
-    items.find((i) =>
+    visible.find((i) =>
       i.href === '/dashboard' ? pathname === '/dashboard' : pathname.startsWith(i.href),
-    ) ?? items[0]!;
+    ) ?? visible[0]!;
   const ActiveIcon = active.icon;
 
   const logout = async () => {
@@ -108,7 +113,7 @@ export function MobileNav({
 
       <nav aria-label="Разделы кабинета" className="border-t border-line">
         <ul>
-          {items.map((item) => {
+          {visible.map((item) => {
             const isActive =
               item.href === '/dashboard'
                 ? pathname === '/dashboard'
