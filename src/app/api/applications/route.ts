@@ -7,6 +7,7 @@ import { listApplicationsPage, serializeApplication, type ApplicationRow } from 
 import { getVacancyBySlug } from '@/lib/vacancies';
 import { sanitizeExternalUrl } from '@/lib/vacancies/util';
 import { hhProvider } from '@/lib/vacancies/hh';
+import { browserAppliesFor, browserResumeId } from '@/lib/hh-browser';
 import { getValidHhToken } from '@/lib/hh-oauth';
 import { personalizeLetter } from '@/lib/cover-letter';
 import { DEMO_MODE_MESSAGE, isLiveMode } from '@/lib/user-mode';
@@ -280,6 +281,8 @@ export async function POST(request: Request) {
       // Выбранное резюме не привязано к hh — берём общее из аккаунта.
       hhResumeId = fresh.hh_resume_id?.trim() || null;
     }
+    const viaBrowser = browserAppliesFor(fresh);
+    if (!hhResumeId && viaBrowser) hhResumeId = browserResumeId();
     if (!hhResumeId) {
       return NextResponse.json(
         {
@@ -312,8 +315,8 @@ export async function POST(request: Request) {
         );
       }
     }
-    const valid = await getValidHhToken(fresh);
-    if (!valid) {
+    const valid = viaBrowser ? null : await getValidHhToken(fresh);
+    if (!viaBrowser && !valid) {
       return NextResponse.json(
         { error: 'Подключение к hh.ru истекло. Переподключите аккаунт в «Настройках».' },
         { status: 401 },
@@ -404,7 +407,8 @@ export async function POST(request: Request) {
       sent = await hhProvider.apply(vacancy, {
         resumeId: hhResumeId,
         message: message || undefined,
-        accessToken: valid.token,
+        ...(valid ? { accessToken: valid.token } : {}),
+        ...(viaBrowser ? { transport: 'browser' as const } : {}),
       });
     } catch (err) {
       refundRouteInner();

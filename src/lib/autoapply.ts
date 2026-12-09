@@ -4,6 +4,7 @@ import { isPlanActive, dailyLimitFor } from './plans';
 import { matchesSearch, skillsByVacancy, type SearchRow } from './matcher';
 import { getCatalog } from './vacancies';
 import { hhProvider, ALREADY_APPLIED_ERROR } from './vacancies/hh';
+import { browserAppliesFor, browserResumeId } from './hh-browser';
 import { getValidHhToken } from './hh-oauth';
 import {
   createPacing,
@@ -208,6 +209,20 @@ export function tryConsumeSlot(key: string, cap: number, dayStartMs: number): bo
     )
     .get(key, dayStartMs, cap) as { cnt: number } | undefined;
   return Boolean(row);
+}
+
+function hhApplyCtx(
+  user: User,
+  resumeId: string,
+  message: string | undefined,
+  token: string | null,
+) {
+  return {
+    resumeId,
+    ...(message ? { message } : {}),
+    ...(token ? { accessToken: token } : {}),
+    ...(browserAppliesFor(user) ? { transport: 'browser' as const } : {}),
+  };
 }
 
 /** Вернуть слот: отправки не было (отказ площадки, обрыв, закрытая вакансия). */
@@ -903,7 +918,9 @@ export async function runAutoApply(opts?: {
        */
       const resumes = getUserResumes(user.id);
       const sendableResumes = resumes.filter((r) => r.hh_id);
-      const fallbackResumeId = user.hh_resume_id?.trim() || null;
+      const viaBrowser = browserAppliesFor(user);
+      const fallbackResumeId =
+        user.hh_resume_id?.trim() || (viaBrowser ? browserResumeId() : null) || null;
       // Отправлять имеет смысл, только если резюме на hh вообще есть: либо
       // привязанное к конкретному резюме, либо общее на уровне аккаунта.
       const anySendable = sendableResumes.length > 0 || fallbackResumeId !== null;
@@ -911,8 +928,10 @@ export async function runAutoApply(opts?: {
        * Токен берём только если есть куда отправлять. Раньше здесь стояло
        * `resumeId ? await getValidHhToken(user) : null` — без привязанного резюме
        * токен не трогали вовсе. Обращение к hh лишнее, когда отправлять нечего.
+       * Браузерная сессия токен не использует: пароль в неё человек вводит сам.
        */
-      const token = anySendable ? ((await getValidHhToken(user))?.token ?? null) : null;
+      const token =
+        anySendable && !viaBrowser ? ((await getValidHhToken(user))?.token ?? null) : null;
 
       const letters = getLetters(user.id);
       // Резюме для письма: последнее обновлённое, как и раньше. Письмо — это
@@ -992,6 +1011,7 @@ export async function runAutoApply(opts?: {
         const ranked = rankVacancies(fresh, resumes.length > 0 ? resumes : [], skillsCache);
 
         for (const { vacancy, resume: picked } of ranked) {
+          if (blockedUser || tokenExpiredUser) break;
           if (appliedSet.size >= allowance) break;
           if (appliedSet.has(vacancy.slug)) continue;
 
@@ -1007,9 +1027,11 @@ export async function runAutoApply(opts?: {
            * и подставлять локальный — значит отправлять мусор.
            */
           const sendableId = picked?.hh_id ?? fallbackResumeId;
-          const canApply = hhProvider.canApply
-            ? hhProvider.canApply(token, sendableId)
-            : Boolean(token && sendableId);
+          const canApply = viaBrowser
+            ? Boolean(sendableId)
+            : hhProvider.canApply
+              ? hhProvider.canApply(token, sendableId)
+              : Boolean(token && sendableId);
           if (!canApply) {
             // Считаем только те вакансии этого поиска, которые ещё не отправлены
             // в этом прогоне. Раньше здесь стояло `skipped += candidates.length`:
@@ -1228,11 +1250,7 @@ export async function runAutoApply(opts?: {
 
           let result: Awaited<ReturnType<NonNullable<typeof hhProvider.apply>>>;
           try {
-            result = await hhProvider.apply(vacancy, {
-              resumeId: sendableId,
-              ...(message ? { message } : {}),
-              accessToken: token ?? undefined,
-            });
+            result = await hhProvider.apply(vacancy, hhApplyCtx(user, sendableId, message, token));
           } catch (err) {
             // Сеть упала исключением: заявку снимаем, слоты возвращаем,
             // ошибку — наверх, в изоляцию пользователя. Пауза здесь не
@@ -1315,7 +1333,7 @@ export async function runAutoApply(opts?: {
             }
             if (kind === 'auth') {
               blockedUser = true;
-              blockReason = 'hh.ru ограничил доступ к аккаунту';
+              blockReason = result.error || 'hh.ru ограничил доступ к аккаунту';
               logApplyEvent(user.id, vacancy.slug, 'blocked', result.error ?? '');
             } else if (kind === 'token') {
               /*
@@ -1601,7 +1619,9 @@ export async function applyToVacancy(
   if (already) return { ok: false, kind: 'already', error: 'Вы уже откликались на эту вакансию' };
 
   const resumes = getUserResumes(user.id);
-  const fallbackResumeId = user.hh_resume_id?.trim() || null;
+  const viaBrowser = browserAppliesFor(user);
+  const fallbackResumeId =
+    user.hh_resume_id?.trim() || (viaBrowser ? browserResumeId() : null) || null;
   const picked = bestResumeFor(vacancy, resumes);
   const sendableId = picked?.hh_id ?? fallbackResumeId;
   if (!sendableId) {
@@ -1631,9 +1651,9 @@ export async function applyToVacancy(
     }
   }
 
-  const valid = await getValidHhToken(user);
+  const valid = viaBrowser ? null : await getValidHhToken(user);
   const token = valid?.token ?? null;
-  if (!token) return { ok: false, kind: 'auth', error: 'Аккаунт hh.ru не привязан' };
+  if (!token && !viaBrowser) return { ok: false, kind: 'auth', error: 'Аккаунт hh.ru не привязан' };
   if (!hhProvider.apply) return { ok: false, kind: 'other', error: 'Отправка недоступна' };
 
   const base = effectivePacing(limit);
@@ -1733,11 +1753,7 @@ export async function applyToVacancy(
   };
   let result: Awaited<ReturnType<NonNullable<typeof hhProvider.apply>>>;
   try {
-    result = await hhProvider.apply(vacancy, {
-      resumeId: sendableId,
-      ...(message ? { message } : {}),
-      accessToken: token,
-    });
+    result = await hhProvider.apply(vacancy, hhApplyCtx(user, sendableId, message, token));
   } catch (err) {
     refundSingle();
     completeSend(claim.id);

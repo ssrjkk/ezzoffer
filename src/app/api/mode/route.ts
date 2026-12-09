@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireUser, unauthorized, readJson } from '@/lib/api';
 import { db, type User } from '@/lib/db';
 import { isHhConnected } from '@/lib/hh-oauth';
+import { browserAppliesFor } from '@/lib/hh-browser';
 import { NO_STORE_HEADERS } from '@/lib/http';
 
 export async function GET() {
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   if (wanted === 'live') {
     const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as User | undefined;
     if (!fresh) return unauthorized();
-    if (!isHhConnected(fresh)) {
+    if (!isHhConnected(fresh) && !browserAppliesFor(fresh)) {
       return NextResponse.json(
         { error: 'Сначала подключите аккаунт hh.ru в разделе «Настройки»' },
         { status: 400 },

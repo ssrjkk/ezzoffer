@@ -122,6 +122,12 @@ export interface VacancyProvider {
   fetchVacancies(query: VacancyQuery): Promise<VacancyFetchResult>;
   apply?(
     vacancy: Vacancy,
-    ctx: { resumeId: string; message?: string; accessToken?: string },
+    ctx: {
+      resumeId: string;
+      message?: string;
+      accessToken?: string;
+      /** browser — клик в сохранённой сессии, а не POST /negotiations. */
+      transport?: 'api' | 'browser';
+    },
   ): Promise<VacancyApplyResult>;
 }

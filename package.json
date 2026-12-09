@@ -12,6 +12,7 @@
     "seed": "node scripts/seed.js",
     "bot:poll": "node scripts/bot-poll.mjs",
     "bot:menu": "node scripts/set-bot-menu.mjs",
+    "hh:login": "node scripts/hh-browser-login.mjs",
     "check:links": "node scripts/check-links.mjs",
     "package:deploy": "node scripts/package-deploy.mjs",
     "export:pages": "node scripts/export-pages.mjs",

@@ -12,6 +12,7 @@ import { httpFetch, parseJson } from '../http-client';
 import { getHhAppToken, hhSearchConfigured } from '../hh-app-token';
 import { resolveAreaId } from '../hh-areas';
 import { logError } from '../logger';
+import { applyWithBrowser, hhVacancyPageUrl, type BrowserFlowResult } from '../hh-browser';
 
 const BASE = 'https://api.hh.ru/vacancies';
 const FETCH_TIMEOUT = 25_000;
@@ -136,6 +137,37 @@ export function mapHhVacancy(raw: HhVacancyRaw): Vacancy | null {
  * её статусы, и отклик навсегда невидим в статистике.
  */
 export const ALREADY_APPLIED_ERROR = 'Отклик уже отправлен ранее — повтор не нужен';
+
+function browserResult(result: BrowserFlowResult): VacancyApplyResult {
+  switch (result.status) {
+    case 'sent':
+      return { ok: true };
+    case 'already':
+      return { ok: false, kind: 'closed', error: ALREADY_APPLIED_ERROR };
+    case 'closed':
+      return { ok: false, kind: 'closed', error: 'Вакансия закрыта на hh.ru' };
+    case 'login':
+      return {
+        ok: false,
+        kind: 'token',
+        error: 'Сессия браузера hh не выполнена. Запустите npm run hh:login',
+      };
+    case 'captcha':
+      return {
+        ok: false,
+        kind: 'auth',
+        error: 'hh показал проверку «не робот». Отклики остановлены, проверку решать нельзя.',
+      };
+    case 'questions':
+      return {
+        ok: false,
+        kind: 'other',
+        error: 'На вакансии обязательные вопросы или тест — отклик пропущен',
+      };
+    case 'unconfirmed':
+      return { ok: false, kind: 'other', error: result.detail };
+  }
+}
 
 /**
  * Классификация отказа hh по POST /negotiations.
@@ -320,6 +352,13 @@ export const hhProvider: VacancyProvider = {
   },
 
   async apply(vacancy, ctx): Promise<VacancyApplyResult> {
+    if (ctx.transport === 'browser') {
+      const url = hhVacancyPageUrl(vacancy);
+      if (!url) {
+        return { ok: false, kind: 'other', error: 'У вакансии нет адреса на hh.ru' };
+      }
+      return browserResult(await applyWithBrowser(url, ctx.message));
+    }
     /*
      * Отправка идёт ТОЛЬКО пользовательским токеном: отклик уходит от имени
      * человека, и подставлять сюда токен приложения нельзя — hh отвергнет

@@ -9,6 +9,7 @@ import { ModeSwitch } from '@/components/dashboard/mode-switch';
 import { AutoApplyPause } from '@/components/dashboard/autoapply-pause';
 import { TelegramConnect } from '@/components/dashboard/telegram-connect';
 import { isHhConnected } from '@/lib/hh-oauth';
+import { browserAppliesFor } from '@/lib/hh-browser';
 
 export const metadata: Metadata = { title: 'Настройки' };
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,10 @@ export default async function SettingsPage() {
 
       <HhConnect />
 
-      <ModeSwitch initialMode={user.mode} hhConnected={isHhConnected(user)} />
+      <ModeSwitch
+        initialMode={user.mode}
+        hhConnected={isHhConnected(user) || browserAppliesFor(user)}
+      />
 
       <TelegramConnect />
 
