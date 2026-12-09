@@ -29,7 +29,7 @@ Enhancement suggestions are welcome! When proposing an enhancement:
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
 3. Make your changes
 4. Follow the existing code style and conventions
-5. Add tests if applicable
+5. Run `npm run review` and add tests if applicable
 6. Commit your changes (`git commit -m 'Add amazing feature'`)
 7. Push to the branch (`git push origin feature/amazing-feature`)
 8. Open a Pull Request

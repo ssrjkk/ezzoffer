@@ -329,8 +329,8 @@ export async function syncHhStatuses(
       // Рассмотрено: единственный признак, который hh отдаёт соискателю.
       if (reviewed && app.viewed_at === null) {
         const r = db
-          .prepare('UPDATE applications SET viewed_at = ? WHERE id = ? AND viewed_at IS NULL')
-          .run(updatedAt, app.id);
+          .prepare('UPDATE applications SET viewed_at = ? WHERE id = ? AND user_id = ? AND viewed_at IS NULL')
+          .run(updatedAt, app.id, userId);
         if (r.changes > 0) touched.add(app.id);
       }
 
@@ -382,8 +382,8 @@ export async function syncHhStatuses(
               SET viewed_at = COALESCE(viewed_at, ?),
                   responded_at = COALESCE(responded_at, ?),
                   response_note = ?
-             WHERE id = ?`,
-          ).run(seenAt, updatedAt, newNote, app.id);
+             WHERE id = ? AND user_id = ?`,
+          ).run(seenAt, updatedAt, newNote, app.id, userId);
           touched.add(app.id);
           continue;
         }
@@ -399,12 +399,13 @@ export async function syncHhStatuses(
                 status = 'declined',
                 response = 'decline',
                 response_note = COALESCE(NULLIF(response_note, ''), ?)
-           WHERE id = ?`,
+           WHERE id = ? AND user_id = ?`,
         ).run(
           reviewed ? updatedAt : (app.responded_at ?? updatedAt),
           updatedAt,
           label ?? 'отказ',
           app.id,
+          userId,
         );
         touched.add(app.id);
         continue;
@@ -423,12 +424,13 @@ export async function syncHhStatuses(
                 status = 'responded',
                 response = 'interview',
                 response_note = COALESCE(NULLIF(response_note, ''), ?)
-           WHERE id = ?`,
+           WHERE id = ? AND user_id = ?`,
         ).run(
           reviewed ? updatedAt : (app.responded_at ?? updatedAt),
           updatedAt,
           label ?? 'приглашение',
           app.id,
+          userId,
         );
         touched.add(app.id);
       }

@@ -330,7 +330,7 @@ export async function sendAlerts(
   const rows = pendingAlerts();
   if (rows.length === 0) return 0;
 
-  const mark = db.prepare('UPDATE applications SET notified_at = ? WHERE id = ?');
+  const mark = db.prepare('UPDATE applications SET notified_at = ? WHERE id = ? AND user_id = ?');
   let sent = 0;
 
   for (const row of rows) {
@@ -372,7 +372,7 @@ export async function sendAlerts(
     if (claimed.changes === 0) continue;
 
     if (await notifyUser(row.user_id, lines.join('\n'))) {
-      mark.run(at, row.id);
+      mark.run(at, row.id, row.user_id);
       db.prepare('UPDATE applications SET notified_claim_at = NULL WHERE id = ?').run(row.id);
       sent++;
     } else {

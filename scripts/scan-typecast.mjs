@@ -134,3 +134,4 @@ console.log(
   `\nфайлов: ${files.length}, приведений разобрано: ${casts}, расхождений: ${findings.length}`,
 );
 real.close();
+if (findings.length > 0) process.exit(1);

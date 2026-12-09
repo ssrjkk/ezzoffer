@@ -36,6 +36,9 @@ jobs:
       - name: Линтер
         run: npm run lint
 
+      - name: Сканеры ревью
+        run: node scripts/scan-idor.mjs && node --import tsx scripts/scan-typecast.mjs
+
       - name: Сборка
         run: npm run build
 
