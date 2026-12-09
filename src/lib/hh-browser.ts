@@ -185,60 +185,96 @@ function exclusive<T>(fn: () => Promise<T>): Promise<T> {
   return prev.then(fn, fn).finally(release);
 }
 
+type PwLocator = {
+  count(): Promise<number>;
+  first(): {
+    getAttribute(name: string): Promise<string | null>;
+    fill(text: string): Promise<void>;
+    click(opts?: { timeout?: number }): Promise<void>;
+  };
+};
+
 type PwPage = {
   goto(url: string, opts?: { waitUntil?: 'domcontentloaded'; timeout?: number }): Promise<unknown>;
   url(): string;
-  locator(selector: string): {
+  locator(selector: string): PwLocator & {
     innerText(opts?: { timeout?: number }): Promise<string>;
-    count(): Promise<number>;
-    first(): {
-      getAttribute(name: string): Promise<string | null>;
-      fill(text: string): Promise<void>;
-    };
   };
   getByRole(
     role: 'button' | 'link',
     opts: { name: RegExp },
   ): { count(): Promise<number>; first(): { click(opts?: { timeout?: number }): Promise<void> } };
   waitForTimeout(ms: number): Promise<void>;
+  waitForSelector(selector: string, opts?: { timeout?: number }): Promise<unknown>;
 };
+
+const APPLY_LINK = '[data-qa="vacancy-response-link-top"], [data-qa="vacancy-response-link-bottom"]';
+const LETTER_INPUT =
+  '[data-qa="vacancy-response-popup-form-letter-input"], [data-qa="vacancy-response-form-letter-input"], textarea';
+const LETTER_TOGGLE = '[data-qa="vacancy-response-letter-toggle"], [data-qa="add-cover-letter"]';
+const SUBMIT_BUTTON = '[data-qa="vacancy-response-submit-popup"]';
+const TEST_BLOCK = '[data-qa="task-body"], [data-qa="vacancy-response-test-name"]';
+
+async function openHhLink(page: PwPage, locator: PwLocator): Promise<boolean> {
+  if ((await locator.count()) === 0) return false;
+  const href = await locator.first().getAttribute('href');
+  if (href && !href.startsWith('#')) {
+    const abs = new URL(href, 'https://hh.ru');
+    if (!hhHost(abs.toString())) return false;
+    await page.goto(abs.toString(), { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  } else {
+    await locator.first().click({ timeout: 10_000 });
+  }
+  await page.waitForTimeout(700);
+  return true;
+}
 
 function adapt(page: PwPage): HhBrowserPage {
   return {
     async open(url: string) {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-      await page.waitForTimeout(500);
+      // Карточка — SPA: ссылка «Откликнуться» появляется после гидрации.
+      await page
+        .waitForSelector(`${APPLY_LINK}, [data-qa="account-login-form"]`, { timeout: 15_000 })
+        .catch(() => undefined);
     },
     location: () => page.url(),
     text: () => page.locator('body').innerText({ timeout: 15_000 }),
     async openResponse() {
-      const link = page.locator('a[href*="/applicant/vacancy_response"]');
-      if ((await link.count()) > 0) {
-        const href = await link.first().getAttribute('href');
-        if (!href) return false;
-        const abs = new URL(href, 'https://hh.ru');
-        if (!hhHost(abs.toString())) return false;
-        await page.goto(abs.toString(), { waitUntil: 'domcontentloaded', timeout: 30_000 });
-        await page.waitForTimeout(500);
-        return true;
-      }
+      const known = page.locator(APPLY_LINK);
+      if (await openHhLink(page, known)) return true;
+      const href = page.locator('a[href*="/applicant/vacancy_response"]');
+      if (await openHhLink(page, href)) return true;
       const button = page.getByRole('link', { name: /откликнуться/i });
       if ((await button.count()) === 0) return false;
       await button.first().click({ timeout: 10_000 });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(700);
       return true;
     },
     async fillLetter(text: string) {
-      const area = page.locator('textarea');
+      const toggle = page.locator(LETTER_TOGGLE);
+      const existing = page.locator(LETTER_INPUT);
+      if ((await existing.count()) === 0 && (await toggle.count()) > 0) {
+        await toggle.first().click({ timeout: 5_000 });
+        await page.waitForTimeout(400);
+      }
+      const area = page.locator(LETTER_INPUT);
       if ((await area.count()) === 0) return false;
       await area.first().fill(text);
       return true;
     },
     async hasBlockingQuestions() {
+      if ((await page.locator(TEST_BLOCK).count()) > 0) return true;
       const text = (await page.locator('body').innerText({ timeout: 15_000 })).toLowerCase();
       return text.includes('пройдите тест') || text.includes('обязательный вопрос');
     },
     async submit() {
+      const known = page.locator(SUBMIT_BUTTON);
+      if ((await known.count()) > 0) {
+        await known.first().click({ timeout: 10_000 });
+        await page.waitForTimeout(800);
+        return true;
+      }
       const button = page.getByRole('button', { name: /откликнуться|отправить/i });
       if ((await button.count()) === 0) return false;
       await button.first().click({ timeout: 10_000 });
