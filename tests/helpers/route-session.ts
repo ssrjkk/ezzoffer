@@ -90,7 +90,7 @@ export function setVerifyPasswordResult(v: boolean): void {
 }
 
 mock.module('../../src/lib/auth.ts', {
-  exports: {
+  namedExports: {
     getCurrentUser: async (): Promise<User | undefined> => currentUser ?? undefined,
     hashPassword: async (): Promise<string> => {
       authCalls.hashPassword++;

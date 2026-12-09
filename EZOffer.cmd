@@ -6,13 +6,17 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-node scripts\stay.mjs
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\create-shortcut.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\install-autostart.ps1"
+node "%~dp0scripts\stay.mjs"
 if errorlevel 1 (
   pause
   exit /b 1
 )
-start "" "https://localhost:9999"
+set "URL=https://localhost:9999"
+if exist "%~dp0data\site.url" set /p URL=<"%~dp0data\site.url"
+start "" "%URL%"
 echo.
-echo Сайт и бот запущены: https://localhost:9999
-echo Это окно можно закрыть.
+echo Сайт и бот запущены: %URL%
+echo Это окно можно закрыть. После перезагрузки сервис поднимется сам.
 ping -n 5 127.0.0.1 >nul
