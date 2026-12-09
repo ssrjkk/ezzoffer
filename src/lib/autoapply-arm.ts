@@ -50,7 +50,7 @@ function withinWorkHours(now = Date.now()): boolean {
  * следующем тике планировщика. Поиск и сессию hh эта кнопка не выдумывает:
  * их задают один раз.
  */
-export function armAutoApply(userId: number): ArmResult {
+export function armAutoApply(userId: number, opts?: { kick?: boolean }): ArmResult {
   const user = db
     .prepare(
       `SELECT id, role, mode, plan, plan_expires_at, hh_token, hh_token_expires_at,
@@ -122,7 +122,7 @@ export function armAutoApply(userId: number): ArmResult {
     title = latest.title;
   }
 
-  const started = kickAutoApply();
+  const started = opts?.kick === false ? false : kickAutoApply();
   if (!withinWorkHours()) {
     return {
       ok: true,
@@ -139,7 +139,18 @@ export function armAutoApply(userId: number): ArmResult {
   };
 }
 
-/** Фоновый прогон. В тестах на :memory: не стартует, чтобы не держать процесс. */
+/** На старте процесса сам включает отклики владельца. Пауза, поставленная вручную, не снимается. */
+export function ensureOwnerArmed(): string | null {
+  if (process.env.AUTO_START === '0') return null;
+  const owner = db
+    .prepare(
+      `SELECT id, autoapply_paused FROM users WHERE role = 'owner' ORDER BY id LIMIT 1`,
+    )
+    .get() as { id: number; autoapply_paused: number } | undefined;
+  if (!owner || owner.autoapply_paused) return null;
+  const result = armAutoApply(owner.id, { kick: false });
+  return result.message;
+}
 export function kickAutoApply(): boolean {
   if (process.env.EZOFFER_DB_PATH === ':memory:') return true;
   void (async () => {

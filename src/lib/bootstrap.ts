@@ -101,6 +101,13 @@ export async function startNodeRuntime(): Promise<void> {
   }
 
   logInfo('scheduler', `интервал запуска: ${Math.round(intervalMs / 1000)} с`);
+  try {
+    const { ensureOwnerArmed } = await import('./autoapply-arm');
+    const armed = ensureOwnerArmed();
+    if (armed) logInfo('bootstrap:autostart', armed);
+  } catch (err) {
+    logError('bootstrap:autostart', err);
+  }
   const tick = async (): Promise<void> => {
     try {
       const { runScheduledJobs } = await import('./scheduler');
