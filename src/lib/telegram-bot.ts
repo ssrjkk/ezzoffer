@@ -13,7 +13,7 @@ import { getCatalog, getVacancyBySlug } from './vacancies';
 import { prepareInterview } from './interview';
 import { nextActions } from './pipeline';
 import { matchesSearch, skillsByVacancy } from './matcher';
-import { applyToVacancy, getUserResumes, blockedUntil, blockedReason } from './autoapply';
+import { applyToVacancy, getUserResumes } from './autoapply';
 import { rankVacancies } from './resume-targeting';
 import { DEMO_MODE_BRIEF, isLiveMode } from './user-mode';
 import type { Vacancy } from './vacancies/types';
