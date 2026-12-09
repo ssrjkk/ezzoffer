@@ -49,7 +49,7 @@ loadDotEnv(path.join(root, '.env.local'));
 
 const TOKEN = (process.env.TELEGRAM_BOT_TOKEN ?? '').trim();
 const SECRET = (process.env.TELEGRAM_WEBHOOK_SECRET ?? '').trim();
-const BASE = (process.env.SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+const BASE = (process.env.SITE_URL ?? 'http://localhost:9999').replace(/\/+$/, '');
 const POLL_TIMEOUT_SEC = 30;
 
 if (!TOKEN) {

@@ -83,10 +83,11 @@ const web = detach([
   '--hostname',
   '127.0.0.1',
   '--port',
-  '3000',
+  process.env.PORT || '9999',
 ]);
 const bot = detach([path.join(root, 'scripts', 'bot-poll.mjs')]);
 writeFileSync(pidFile, JSON.stringify({ pids: [web, bot], at: new Date().toISOString() }));
-console.log(`Работает без этого окна. Сайт: http://localhost:3000`);
+const port = process.env.PORT || '9999';
+console.log(`Работает без этого окна. Сайт: http://localhost:${port}`);
 console.log(`Лог: ${logFile}`);
 console.log('Остановить: npm run stay:stop');
