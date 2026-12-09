@@ -13,6 +13,7 @@ import {
   planLabel,
   resumeLimitFor,
 } from '../src/lib/plans';
+import { originUrlIsPublisher } from '../src/lib/publisher';
 
 /**
  * Вечный доступ создателя (users.role = 'owner').
@@ -95,6 +96,26 @@ function seedVacancy(slug: string, company = 'Яндекс'): void {
 }
 
 // ------------------------------------------------------------------ уровень lib
+
+test('форк не получает доступ создателя без подписки', () => {
+  const prev = process.env.EZOFFER_PUBLISHER;
+  process.env.EZOFFER_PUBLISHER = '0';
+  try {
+    assert.equal(isOwner({ role: 'owner' }), false);
+    assert.equal(isPlanActive({ role: 'owner', plan: 'none', plan_expires_at: null }), false);
+    assert.equal(dailyLimitFor({ role: 'owner', plan: 'none', plan_expires_at: null }), 0);
+  } finally {
+    if (prev === undefined) delete process.env.EZOFFER_PUBLISHER;
+    else process.env.EZOFFER_PUBLISHER = prev;
+  }
+});
+
+test('льгота только у origin оригинала', () => {
+  assert.equal(originUrlIsPublisher('https://github.com/ssrjkk/ezzoffer.git'), true);
+  assert.equal(originUrlIsPublisher('git@github.com:ssrjkk/ezzoffer.git'), true);
+  assert.equal(originUrlIsPublisher('https://github.com/other/ezzoffer.git'), false);
+  assert.equal(originUrlIsPublisher('https://github.com/ssrjkk/ezzoffer-fork.git'), false);
+});
 
 test('создатель активен при пустом тарифе', () => {
   assert.equal(isOwner({ role: 'owner' }), true);

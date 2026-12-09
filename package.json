@@ -15,6 +15,7 @@
     "stay:stop": "node scripts/stay.mjs stop",
     "serve": "node scripts/serve.mjs",
     "cert:renew": "node scripts/localhost-cert.mjs",
+    "shortcut": "node scripts/create-shortcut.mjs",
     "bot:menu": "node scripts/set-bot-menu.mjs",
     "hh:login": "node scripts/hh-browser-login.mjs",
     "check:links": "node scripts/check-links.mjs",

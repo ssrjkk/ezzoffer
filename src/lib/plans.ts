@@ -1,5 +1,6 @@
 import type { User } from './db';
 import { catalogItem } from './payments/catalog';
+import { isPublisherCheckout } from './publisher';
 
 export type PlanId =
   | 'none'
@@ -65,12 +66,12 @@ export type PlanSubject = Pick<User, 'plan' | 'plan_expires_at'> & Partial<Pick<
 /**
  * Создатель сервиса.
  *
- * Роль живёт в users.role, а не в users.plan: тариф покупается, истекает и
- * гасится возвратом (payments/entitlements.syncUserPlan пишет витрину заново),
- * а владение сервисом от платёжной истории не зависит.
+ * Роль живёт в users.role, а не в users.plan. На форке та же роль ничего не
+ * даёт: origin там другой, и доступ только по подписке. Оригинал — репозиторий
+ * ssrjkk/ezzoffer.
  */
 export function isOwner(user?: Partial<Pick<User, 'role'>> | null): boolean {
-  return user?.role === 'owner';
+  return user?.role === 'owner' && isPublisherCheckout();
 }
 
 /** Дневной лимит откликов: у создателя — свой потолок, иначе лимит тарифа. */

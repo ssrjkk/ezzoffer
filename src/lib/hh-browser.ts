@@ -11,6 +11,7 @@
  */
 
 import path from 'node:path';
+import { isPublisherCheckout } from './publisher';
 
 export type BrowserFlowResult =
   | { status: 'sent' }
@@ -50,6 +51,8 @@ export function browserAppliesFor(
   if (!browserApplyEnabled(env)) return false;
   const only = env.HH_BROWSER_USER_ID?.trim();
   if (only) return String(user.id) === only;
+  // Форк — свой компьютер и свой профиль. На оригинале профиль только у создателя.
+  if (!isPublisherCheckout(env)) return true;
   return user.role === 'owner';
 }
 
