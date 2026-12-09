@@ -11,6 +11,8 @@
     "test": "node --experimental-test-module-mocks --import tsx --test \"tests/*.test.ts\" \"tests/*.test.tsx\"",
     "seed": "node scripts/seed.js",
     "bot:poll": "node scripts/bot-poll.mjs",
+    "stay": "node scripts/stay.mjs",
+    "stay:stop": "node scripts/stay.mjs stop",
     "bot:menu": "node scripts/set-bot-menu.mjs",
     "hh:login": "node scripts/hh-browser-login.mjs",
     "check:links": "node scripts/check-links.mjs",
