@@ -1,0 +1,37 @@
+name: Docker image preflight
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - .github/workflows/docker-pr.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ezzoffer-image-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the release image without publishing it
+        run: docker build --tag ezzoffer-pr-check .
+      - name: Check that the runner can read the PDF fonts
+        run: |
+          docker run --rm --entrypoint sh ezzoffer-pr-check -ec '
+            test -s /app/node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf
+            test -r /app/node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf
+            test -s /app/node_modules/dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf
+            test -r /app/node_modules/dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf
+          '
