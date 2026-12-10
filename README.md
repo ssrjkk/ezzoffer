@@ -87,3 +87,5 @@ Telegram integration and Node's built-in test runner.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+**Made by [ssrjkk](https://github.com/ssrjkk).**
