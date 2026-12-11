@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { probeDatabaseWrites } from '@/lib/db-health';
 import { hhConfigured } from '@/lib/hh-oauth';
 import { mailConfigured } from '@/lib/mail';
 import { telegramConfigured, telegramWebhookSecret } from '@/lib/telegram';
@@ -31,7 +32,7 @@ function checkDatabase(): Check {
     // Простой запрос к таблице, а не «SELECT 1»: проверяем, что схема реально
     // применена. На битой/старой БД «SELECT 1» проходит, а первый настоящий
     // запрос падает уже под нагрузкой.
-    db.prepare('SELECT COUNT(*) AS c FROM users').get();
+    db.prepare('SELECT 1 FROM users LIMIT 1').get();
     /*
      * Без числа пользователей в ответе — намеренно.
      *
@@ -51,12 +52,7 @@ function checkDatabase(): Check {
 
 function checkWritability(): Check {
   try {
-    // WAL-база может остаться читаемой после потери прав на каталог с файлом,
-    // поэтому проверяем именно запись — именно она нужна автооткликам.
-    db.prepare(
-      "INSERT INTO meta (key, value) VALUES ('health:probe', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    ).run(String(Date.now()));
-    db.prepare("DELETE FROM meta WHERE key = 'health:probe'").run();
+    probeDatabaseWrites(db);
     return { name: 'database_write', ok: true };
   } catch (err) {
     return {
