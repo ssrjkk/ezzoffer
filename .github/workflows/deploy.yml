@@ -9,6 +9,8 @@
 # 2. Если в секретах репозитория есть FLY_API_TOKEN — выкатывает тот же
 #    коммит на Fly (fly.toml: одна машина, том ezdata). Без токена шаг
 #    честно пропускается, а не рисует успешный деплой.
+# Ручной Fly-only предназначен для уже существующего приложения, если
+# архивный push в GHCR заблокирован. По умолчанию этот путь выключен.
 #
 # Секреты приложения (OWNER_EMAIL, бот, SMTP, ключ токенов) в git и в
 # этот workflow не кладутся. На Fly их задают отдельно: fly secrets set.
@@ -21,10 +23,15 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      fly_only:
+        description: "Deploy the existing Fly app from main without publishing to GHCR"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  packages: write
 
 # Уже начатую выкладку не отменяем: оборванный docker push оставляет
 # битый тег, а обрыв fly deploy — машину на полпути.
@@ -34,7 +41,14 @@ concurrency:
 
 jobs:
   image:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.fly_only) ||
+          (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' &&
+           github.event.workflow_run.head_repository.full_name == github.repository) }}
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -60,8 +74,21 @@ jobs:
 
       - name: Сборка и публикация
         run: |
-          docker build -t "$IMAGE:$SHA" -t "$IMAGE:main" .
+          docker build \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            -t "$IMAGE:$SHA" -t "$IMAGE:main" .
+          current="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ -z "$current" ] || [ "$current" != "$SHA" ]; then
+            echo "::error::main moved since this release was queued; use the latest successful CI."
+            exit 1
+          fi
           docker push "$IMAGE:$SHA"
+          current="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ -z "$current" ] || [ "$current" != "$SHA" ]; then
+            echo "::error::main moved since this release was queued; use the latest successful CI."
+            exit 1
+          fi
           docker push "$IMAGE:main"
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
@@ -84,13 +111,34 @@ jobs:
 
   fly:
     needs: image
-    if: ${{ needs.image.result == 'success' }}
+    if: >-
+      ${{ !cancelled() && (needs.image.result == 'success' ||
+          (needs.image.result == 'skipped' && github.event_name == 'workflow_dispatch' &&
+           github.ref == 'refs/heads/main' && inputs.fly_only)) }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.image.outputs.sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Verify push CI for manual Fly-only release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.fly_only }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          checks=$(curl --fail --silent --show-error \
+            --header "Authorization: Bearer $GITHUB_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&branch=main&event=push&status=success")
+          if ! jq -e --arg sha "$SHA" '.workflow_runs | any(.name == "CI" and .head_sha == $sha and .conclusion == "success")' <<< "$checks" >/dev/null; then
+            echo "::error::The current main revision has no successful push CI; Fly-only release has stopped."
+            exit 1
+          fi
 
       - name: flyctl 0.5.29
         run: |
@@ -104,10 +152,21 @@ jobs:
       - name: Деплой на Fly
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.fly_only }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           if [ -z "$FLY_API_TOKEN" ]; then
-            echo "::notice::FLY_API_TOKEN не задан. Образ ${{ needs.image.outputs.image }}:${{ needs.image.outputs.sha }} опубликован, машина Fly не обновлялась."
+            if [ "$FLY_ONLY" = "true" ]; then
+              echo "::error::FLY_API_TOKEN не настроен: ручная выкладка Fly-only не выполнена."
+              exit 1
+            fi
+            echo "::notice::FLY_API_TOKEN не задан; машина Fly не обновлялась."
             exit 0
+          fi
+          current="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ -z "$current" ] || [ "$current" != "$SHA" ]; then
+            echo "::error::main moved since this release was queued; use the latest successful CI."
+            exit 1
           fi
           # --ha=false: вторая машина на одном SQLite даёт database is locked.
           flyctl deploy --remote-only --app ezzoffer --ha=false

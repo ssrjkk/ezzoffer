@@ -2,6 +2,7 @@
 import { ctaUrl } from "@/lib/cta";
 import { isStaticPublicSite } from '@/lib/public-runtime';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -29,18 +30,30 @@ const nav = [
   { href: '/faq', label: 'FAQ' },
 ];
 
-export function Logo({ className = '' }: { className?: string }) {
+export function Logo({ className = '', masthead = false }: { className?: string; masthead?: boolean }) {
   return (
     <Link
       href="/"
       className={`flex items-center gap-2.5 ${className}`}
       aria-label="EZOffer — на главную"
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-ink">
-        <svg viewBox="0 0 24 24" fill="none" className="size-4 text-paper" aria-hidden>
-          <path d="M13 2 4.5 13.5h6L11 22l8.5-11.5h-6L13 2Z" fill="currentColor" />
-        </svg>
-      </span>
+      {masthead ? (
+        <Image
+          src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/branding/ezoffer-mark.png`}
+          alt=""
+          width={32}
+          height={32}
+          loading="eager"
+          unoptimized
+          className="size-8 shrink-0 rounded-sm"
+        />
+      ) : (
+        <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-ink">
+          <svg viewBox="0 0 24 24" fill="none" className="size-4 text-paper" aria-hidden>
+            <path d="M13 2 4.5 13.5h6L11 22l8.5-11.5h-6L13 2Z" fill="currentColor" />
+          </svg>
+        </span>
+      )}
       <span className="font-serif text-lg font-semibold tracking-tight text-ink">EZOffer</span>
     </Link>
   );
@@ -71,7 +84,7 @@ export function SiteHeader() {
         выреза нет, поэтому на обычных экранах вид не меняется.
       */}
       <div className="container-x flex min-h-14 items-center justify-between gap-4 pt-[env(safe-area-inset-top)] md:min-h-16">
-        <Logo />
+        <Logo masthead />
 
         <nav className="hidden items-center gap-6 lg:flex" aria-label="Основная навигация">
           {nav.map((item) => {
