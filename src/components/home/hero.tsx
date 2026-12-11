@@ -2,6 +2,7 @@ import { ctaUrl } from "@/lib/cta";
 import Link from 'next/link';
 import { PrimaryButton, GhostButton, Eyebrow } from '@/components/ui';
 import { jobs, stats } from '@/lib/data';
+import { isStaticPublicSite } from '@/lib/public-runtime';
 
 /*
  * Первый экран.
@@ -18,16 +19,17 @@ import { jobs, stats } from '@/lib/data';
  */
 
 const listed = jobs.slice(0, 7);
+const telegram = isStaticPublicSite ? process.env.NEXT_PUBLIC_ONBOARDING_URL : undefined;
 
 function Listings() {
   return (
     <div className="border border-line bg-surface">
       <div className="flex items-baseline justify-between border-b border-line px-5 py-3">
         <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
-          В работе
+          {isStaticPublicSite ? "Примеры вакансий" : "В работе"}
         </span>
         <span className="font-mono text-[11px] tabular-nums text-muted">
-          {jobs.length} в каталоге
+          {isStaticPublicSite ? "Демо" : `${jobs.length} в каталоге`}
         </span>
       </div>
       <ul>
@@ -69,7 +71,7 @@ export function Hero() {
             названий вакансий, которые придут из каталога.
           */}
           <div className="min-w-0 lg:col-span-7">
-            <Eyebrow>Автоотклик с сопроводительным письмом</Eyebrow>
+            <Eyebrow>{isStaticPublicSite ? "Витрина EZOffer" : "Автоотклик с сопроводительным письмом"}</Eyebrow>
 
             <h1 className="display mt-7 text-[2.75rem] text-balance sm:text-6xl md:text-7xl">
               Поиск работы
@@ -78,19 +80,30 @@ export function Hero() {
             </h1>
 
             <p className="measure mt-8 text-lg leading-relaxed text-muted">
-              Улучшим резюме, подберём релевантные вакансии и будем отправлять отклики каждый день —
-              от 50 до 250 в сутки по тарифу, каждый с персональным письмом. Вам останется выбирать
-              лучшие приглашения, а не вести переписку с сотней вакансий.
+              {isStaticPublicSite
+                ? "Посмотрите примеры вакансий и резюме, чтобы понять, как устроен EZOffer. Каталог здесь демонстрационный: войти в кабинет или отправить отклик с этой страницы нельзя."
+                : "Улучшим резюме, подберём релевантные вакансии и будем отправлять отклики каждый день — от 50 до 250 в сутки по тарифу, каждый с персональным письмом. Вам останется выбирать лучшие приглашения, а не вести переписку с сотней вакансий."}
             </p>
 
             <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4">
-              <PrimaryButton href={ctaUrl("/signup")}>Попробовать бесплатно</PrimaryButton>
-              <GhostButton href="/#how-it-work">Как это работает</GhostButton>
+              {isStaticPublicSite ? (
+                <>
+                  <PrimaryButton href="/jobs">Посмотреть примеры вакансий</PrimaryButton>
+                  {telegram && <GhostButton href={telegram}>Открыть в Telegram</GhostButton>}
+                </>
+              ) : (
+                <>
+                  <PrimaryButton href={ctaUrl("/signup")}>Попробовать бесплатно</PrimaryButton>
+                  <GhostButton href="/#how-it-work">Как это работает</GhostButton>
+                </>
+              )}
             </div>
 
-            <p className="mt-6 font-mono text-xs text-muted">
-              24 часа бесплатно · без привязки карты · закончится сам
-            </p>
+            {!isStaticPublicSite && (
+              <p className="mt-6 font-mono text-xs text-muted">
+                24 часа бесплатно · без привязки карты · закончится сам
+              </p>
+            )}
           </div>
 
           <div className="min-w-0 lg:col-span-5">
@@ -98,14 +111,14 @@ export function Hero() {
           </div>
         </div>
 
-        <dl className="mt-20 grid grid-cols-2 gap-x-8 gap-y-10 border-t border-line pt-10 md:grid-cols-4">
+        {!isStaticPublicSite && <dl className="mt-20 grid grid-cols-2 gap-x-8 gap-y-10 border-t border-line pt-10 md:grid-cols-4">
           {stats.map((stat) => (
             <div key={stat.label}>
               <dt className="font-mono text-3xl tabular-nums text-ink md:text-4xl">{stat.value}</dt>
               <dd className="mt-2 text-sm leading-snug text-muted">{stat.label}</dd>
             </div>
           ))}
-        </dl>
+        </dl>}
       </div>
     </section>
   );

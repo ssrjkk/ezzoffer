@@ -184,3 +184,28 @@ test('на главной один h1 и он осмысленный', async (t)
   );
   assert.ok(h1[0].length > 10, `заголовок пустой или обрезан: «${h1[0]}»`);
 });
+
+test('демо-каталог не выдаёт вымышленные вакансии за доступные для отклика', async (t) => {
+  if (!(await getHtml('/'))) {
+    t.skip('сервер не поднят');
+    return;
+  }
+  const listing = await getHtml('/jobs');
+  assert.ok(listing, 'каталог не открывается');
+  const examplePath = '/jobs/senior-frontend-astro';
+  assert.ok(hrefs(listing).some((href) => href.replace(/\/$/, '').endsWith(examplePath)));
+  const detail = await getHtml(examplePath);
+  assert.ok(detail, 'пример из каталога не открывается');
+
+  const detailText = visibleText(detail);
+  assert.match(detailText, /На этот пример нельзя откликнуться/);
+  assert.doesNotMatch(detailText, /Откликнуться через EZOffer|Откликнемся за вас/);
+  for (const html of [listing, detail]) {
+    const anchored = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>\s*(Перейти к регистрации|Открыть EZOffer в Telegram|Перейти в EZOffer)/);
+    assert.ok(anchored, 'не подписан переход к следующему шагу');
+    const [, href, label] = anchored;
+    if (href.endsWith('/signup')) assert.equal(label, 'Перейти к регистрации');
+    else if (href.startsWith('https://t.me/')) assert.equal(label, 'Открыть EZOffer в Telegram');
+    else assert.equal(label, 'Перейти в EZOffer');
+  }
+});

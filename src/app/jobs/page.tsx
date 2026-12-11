@@ -1,4 +1,4 @@
-import { ctaUrl } from "@/lib/cta";
+import { jobCatalogCta } from '@/lib/cta';
 
 import type { Metadata } from 'next';
 import { pageMeta } from '@/lib/seo';
@@ -12,6 +12,7 @@ export const metadata: Metadata = pageMeta('/jobs', {
 });
 
 export default function JobsPage() {
+  const cta = jobCatalogCta();
   return (
     <>
       <Section className="pb-8 pt-16 md:pt-24">
@@ -39,11 +40,10 @@ export default function JobsPage() {
         <div className="mt-14 border-t-2 border-ink pt-10">
           <h2 className="font-serif text-2xl md:text-3xl">Не нашли свою вакансию?</h2>
           <p className="measure mt-3 leading-relaxed text-muted">
-            Мы подберём вакансии под ваше резюме, опыт и зарплатные ожидания — и начнём откликаться
-            уже сегодня.
+            Подборка на этой странице служит примером. Посмотреть возможности подбора можно отдельно.
           </p>
           <div className="mt-7">
-            <PrimaryButton href={ctaUrl("/signup")}>Подобрать вакансии под меня</PrimaryButton>
+            <PrimaryButton href={cta.href}>{cta.label}</PrimaryButton>
           </div>
         </div>
       </Section>
