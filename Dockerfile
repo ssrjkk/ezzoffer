@@ -49,12 +49,12 @@ RUN rm -rf /app/data ./src ./tests ./deploy-out ./pages-out \
       exit 1; \
     fi
 
-# Шрифт с кириллицей для PDF-экспорта. Копируется явно: outputFileTracingIncludes
-# не годится — он разворачивает в трассировку весь проект целиком.
-RUN mkdir -p /app/node_modules/dejavu-fonts-ttf/ttf \
- && cp /app/node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf /app/node_modules/dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf \
-    /app/node_modules/dejavu-fonts-ttf/ttf/ \
- && chown -R appuser:appuser /app/node_modules/dejavu-fonts-ttf
+# Шрифты для кириллицы в PDF берём из npm ci, а не из standalone:
+# трассировка может уже включить их или пропустить из-за динамического пути.
+COPY --from=deps --chown=appuser:appuser \
+    /app/node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf \
+    /app/node_modules/dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf \
+    ./node_modules/dejavu-fonts-ttf/ttf/
 
 USER appuser
 EXPOSE 3000
