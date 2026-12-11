@@ -24,9 +24,9 @@ function withLauncher(run: (root: string) => void) {
   }
 }
 
-function start(root: string, env: NodeJS.ProcessEnv) {
+function start(root: string, env: Record<string, string | undefined>) {
   return spawnSync(process.execPath, [join(root, 'scripts', 'start-hosting.mjs')], {
-    cwd: root, env, encoding: 'utf8', timeout: 10_000,
+    cwd: root, env: { NODE_ENV: 'test', ...env }, encoding: 'utf8', timeout: 10_000,
   });
 }
 
