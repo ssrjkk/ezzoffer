@@ -42,7 +42,7 @@ const VALID_PERIODS = [7, 14, 30];
  * молча не работает. Обходного выключателя нет намеренно: демо-режим
  * существует только для локального стенда.
  */
-export function demoPlanEnabled(env: Record<string, string | undefined> = process.env): boolean {
+function demoPlanEnabled(env: Record<string, string | undefined> = process.env): boolean {
   if (env.DEMO_MODE_PLAN !== '1') return false;
   try {
     const host = new URL(env.SITE_URL ?? 'http://localhost:3000').hostname.toLowerCase();
