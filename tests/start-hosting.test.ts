@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -52,4 +53,38 @@ test('default panel binding remains unchanged, and non-IP inputs fail before Nod
       assert.doesNotMatch(invalid.stdout, /PROBE/);
     }
   });
+});
+
+test('unexpected server termination is not reported as a successful hosting exit', {
+  skip: process.platform === 'win32',
+}, () => {
+  withLauncher((root) => {
+    writeFileSync(join(root, 'server.js'), "process.kill(process.pid, 'SIGTERM');");
+    const res = start(root, {});
+    assert.equal(res.status, 143, res.stderr);
+    assert.match(res.stderr, /SIGTERM/);
+  });
+});
+
+test('an intentional hosting SIGTERM still stops cleanly', {
+  skip: process.platform === 'win32',
+  timeout: 10_000,
+}, async (context) => {
+  const root = mkdtempSync(join(tmpdir(), 'ez-hosting-stop-'));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'scripts'));
+  const launcher = join(root, 'scripts', 'start-hosting.mjs');
+  copyFileSync(new URL('../scripts/start-hosting.mjs', import.meta.url), launcher);
+  writeFileSync(join(root, 'server.js'), 'console.log("FIXTURE_READY"); setInterval(() => {}, 1000);');
+  const child = spawn(process.execPath, [launcher], {
+    cwd: root, env: { NODE_ENV: 'test' }, stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  context.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM'); });
+  const exited = once(child, 'exit');
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    output += chunk;
+    if (output.includes('FIXTURE_READY')) child.kill('SIGTERM');
+  });
+  assert.deepEqual(await exited, [0, null]);
 });

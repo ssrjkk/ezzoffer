@@ -5,7 +5,7 @@
  * Отличие от scripts/start-prod.mjs: там раскладка репозитория, и сервер
  * лежит в .next/standalone/server.js. Здесь пакет уже развёрнут — server.js
  * в корне, рядом .next/static, public/ и node_modules. Так устроены все
- * хостинги без Docker: команда запуска — `node scripts/start.mjs`.
+ * хостинги без Docker: команда запуска — `node scripts/start-hosting.mjs`.
  *
  * Для контейнерной панели по умолчанию слушаем 0.0.0.0. Для Node.js-сайта
  * с адресом, выделенным хостингом, явно задаём APP_HOST (IPv4 или IPv6).
@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { isIP } from 'node:net';
+import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,13 +73,21 @@ const child = spawn(process.execPath, ['server.js'], {
   env,
   stdio: 'inherit',
 });
-child.on('exit', (code) => process.exit(code ?? 0));
-// Ошибка запуска (нет server.js, занят порт) приходит сюда, а не в 'exit':
-// без обработчика родитель молча висел бы без диагностики.
+let requestedSignal;
+child.on('exit', (code, signal) => {
+  if (!signal) process.exit(code ?? 1);
+  if (signal === requestedSignal) process.exit(0);
+  console.error(`Сервер завершился по сигналу ${signal}`);
+  process.exit(128 + (constants.signals[signal] ?? 0));
+});
+// Событие 'error' означает, что дочерний процесс не удалось запустить.
+// Ошибки самого сервера (например, занятый порт) идут через 'exit'.
 child.on('error', (err) => {
   console.error(`Не удалось запустить сервер: ${err.message}`);
   process.exit(1);
 });
 for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => child.kill(sig));
+  process.on(sig, () => {
+    if (child.kill(sig)) requestedSignal = sig;
+  });
 }
