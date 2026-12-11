@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Vacancy } from '@/lib/vacancies';
+import { vacancySearchText } from '@/lib/vacancy-search';
 import {
   Badge,
   EmptyState,
@@ -105,19 +106,23 @@ export function JobExplorer() {
     vacanciesRef.current = vacancies;
   }, [vacancies]);
 
+  const searchableVacancies = useMemo(
+    () => vacancies.map((vacancy) => ({ vacancy, searchText: vacancySearchText(vacancy) })),
+    [vacancies],
+  );
+
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     const min = Number(minSalary) || 0;
-    return vacancies.filter((v) => {
-      if (query && !`${v.title} ${v.company} ${v.category}`.toLowerCase().includes(query))
-        return false;
+    return searchableVacancies.filter(({ vacancy: v, searchText }) => {
+      if (query && !searchText.includes(query)) return false;
       if (level && v.level !== level) return false;
       if (format && v.format !== format) return false;
       const salary = v.salary_min ?? parseSalary(v.salary);
       if (min > 0 && salary > 0 && salary < min) return false;
       return true;
-    });
-  }, [vacancies, q, level, format, minSalary]);
+    }).map(({ vacancy }) => vacancy);
+  }, [searchableVacancies, q, level, format, minSalary]);
 
   const totalPages = Math.ceil(filtered.length / perPage);
   const paginated = filtered.slice((page - 1) * perPage, page * perPage);

@@ -3,6 +3,7 @@ import { requireUser, unauthorized } from '@/lib/api';
 import { rateLimit } from '@/lib/rate-limit';
 import { getCatalog, listSources, refreshProviders } from '@/lib/vacancies';
 import { NO_STORE_HEADERS } from '@/lib/http';
+import { vacancySearchText } from '@/lib/vacancy-search';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,18 +54,7 @@ export async function GET(request: Request) {
 
   let list = getCatalog();
   if (text) {
-    /*
-     * Искать по тем же полям, что matcher.haystackOf (заголовок, компания,
-     * категория, описание, требования, обязанности). Раньше здесь были только
-     * title+company+category: вакансия с React в requirements находилась
-     * подбором, но пропадала из /api/jobs по тому же запросу — два разных
-     * ответа на один вопрос.
-     */
-    list = list.filter((v) =>
-      `${v.title} ${v.company} ${v.category} ${v.about} ${v.requirements.join(' ')} ${v.responsibilities.join(' ')}`
-        .toLowerCase()
-        .includes(text),
-    );
+    list = list.filter((vacancy) => vacancySearchText(vacancy).includes(text));
   }
   if (level) list = list.filter((v) => v.level === level);
   if (format) list = list.filter((v) => v.format === format);
