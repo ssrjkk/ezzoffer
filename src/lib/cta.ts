@@ -9,3 +9,18 @@ export function ctaUrl(path: string): string {
   if (external) return external;
   return path;
 }
+
+/** Do not present a demo vacancy as an application. Name the actual onboarding destination. */
+export function jobCatalogCta(): { href: string; label: string } {
+  const href = ctaUrl('/signup');
+  if (href === '/signup') return { href, label: 'Перейти к регистрации' };
+
+  let telegram = false;
+  try {
+    const destination = new URL(href);
+    telegram = destination.protocol === 'https:' && destination.hostname === 't.me';
+  } catch {
+    // A non-Telegram onboarding destination still gets a neutral label.
+  }
+  return { href, label: telegram ? 'Открыть EZOffer в Telegram' : 'Перейти в EZOffer' };
+}

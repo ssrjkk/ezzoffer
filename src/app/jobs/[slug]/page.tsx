@@ -1,4 +1,4 @@
-import { ctaUrl } from "@/lib/cta";
+import { jobCatalogCta } from '@/lib/cta';
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -53,7 +53,7 @@ export async function generateMetadata({
   if (!job) return { title: 'Вакансия не найдена' };
   return pageMeta(`/jobs/${slug}`, {
     title: job.title,
-    description: `${job.title} — ${job.company}, ${job.salary}, ${job.format}. Откликнемся за вас в EZOffer.`,
+    description: `Демо-вакансия: ${job.title}, ${job.salary}, ${job.format}. Пример карточки EZOffer, отклик недоступен.`,
   });
 }
 
@@ -62,6 +62,7 @@ export default async function JobPage({ params }: { params: Promise<{ slug: stri
   const job = jobs.find((j) => j.slug === slug);
   if (!job) notFound();
 
+  const cta = jobCatalogCta();
   const related = jobs
     .filter((j) => j.category === job.category && j.slug !== job.slug)
     .slice(0, 3);
@@ -115,15 +116,14 @@ export default async function JobPage({ params }: { params: Promise<{ slug: stri
 
         <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center">
           <Link
-            href={ctaUrl("/signup")}
+            href={cta.href}
             className="inline-flex items-center justify-center gap-2 rounded-sm bg-accent px-7 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
           >
-            Откликнуться через EZOffer
+            {cta.label}
             <span aria-hidden>→</span>
           </Link>
           <p className="text-sm leading-relaxed text-muted">
-            Компания и цифры здесь выдуманные — так выглядит карточка настоящей вакансии в
-            кабинете. Живые вакансии под ваш запрос — после регистрации.
+            Компания и цифры выдуманы. На этот пример нельзя откликнуться.
           </p>
         </div>
       </header>
@@ -149,29 +149,8 @@ export default async function JobPage({ params }: { params: Promise<{ slug: stri
           </Block>
         </div>
 
-        <aside className="space-y-8">
-          <div className="bg-ink px-6 py-7">
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-paper">
-              Как это работает
-            </p>
-            <h2 className="mt-3 font-serif text-xl leading-snug text-paper">
-              Откликаемся в первые часы после публикации
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-paper">
-              Чем раньше отклик, тем выше шанс, что его прочитают, — поэтому автопоиск проверяет
-              свежие вакансии с hh.ru каждые полчаса. Никакой магии: просто не даём вашему отклику
-              затеряться в конце очереди.
-            </p>
-            <Link
-              href={ctaUrl("/signup")}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-sm bg-paper px-6 py-3 text-sm font-semibold text-ink transition-colors hover:bg-accent hover:text-white"
-            >
-              Найти живые вакансии
-              <span aria-hidden>→</span>
-            </Link>
-          </div>
-
-          {related.length > 0 ? (
+        {related.length > 0 ? (
+          <aside className="space-y-8">
             <div className="border-t-2 border-ink pt-5">
               <h2 className="font-serif text-lg leading-snug text-ink">Похожие вакансии</h2>
               <div className="mt-3">
@@ -191,8 +170,8 @@ export default async function JobPage({ params }: { params: Promise<{ slug: stri
                 ))}
               </div>
             </div>
-          ) : null}
-        </aside>
+          </aside>
+        ) : null}
       </div>
     </div>
   );
