@@ -5,15 +5,16 @@
  * Отличие от scripts/start-prod.mjs: там раскладка репозитория, и сервер
  * лежит в .next/standalone/server.js. Здесь пакет уже развёрнут — server.js
  * в корне, рядом .next/static, public/ и node_modules. Так устроены все
- * хостинги без Docker: команда запуска — `node scripts/start.mjs`.
+ * хостинги без Docker: команда запуска — `node scripts/start-hosting.mjs`.
  *
- * Обязательно выставляется HOSTNAME=0.0.0.0. Панель хостинга подключается к
- * контейнеру снаружи, и если сервер слушает только localhost, панель видит
- * «порт открыт, ответа нет» и показывает ошибку соединения.
+ * Для контейнерной панели по умолчанию слушаем 0.0.0.0. Для Node.js-сайта
+ * с адресом, выделенным хостингом, явно задаём APP_HOST (IPv4 или IPv6).
  */
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
+import { isIP } from 'node:net';
+import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,16 +44,25 @@ mkdirSync(path.dirname(dbPath), { recursive: true });
  * локального запуска.
  */
 const port = process.env.PORT ?? process.env.SERVER_PORT ?? '3000';
+const host = process.env.APP_HOST?.trim() || '0.0.0.0';
+if (!isIP(host)) {
+  console.error('Укажите в APP_HOST назначенный хостингом IPv4 или IPv6, не публичный домен.');
+  process.exit(1);
+}
+if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+  console.error('Укажите назначенный хостингом PORT (1–65535).');
+  process.exit(1);
+}
 
 const env = {
   ...process.env,
   NODE_ENV: 'production',
   EZOFFER_DB_PATH: dbPath,
   PORT: port,
-  HOSTNAME: '0.0.0.0',
+  HOSTNAME: host,
 };
 
-console.log(`EZOffer: http://0.0.0.0:${env.PORT}`);
+console.log(`EZOffer: http://${isIP(host) === 6 ? `[${host}]` : host}:${env.PORT}`);
 console.log(`База: ${dbPath}`);
 if (process.env.SERVER_PORT && !process.env.PORT) {
   console.log(`Порт взят из SERVER_PORT (назначен панелью): ${port}`);
@@ -63,13 +73,21 @@ const child = spawn(process.execPath, ['server.js'], {
   env,
   stdio: 'inherit',
 });
-child.on('exit', (code) => process.exit(code ?? 0));
-// Ошибка запуска (нет server.js, занят порт) приходит сюда, а не в 'exit':
-// без обработчика родитель молча висел бы без диагностики.
+let requestedSignal;
+child.on('exit', (code, signal) => {
+  if (!signal) process.exit(code ?? 1);
+  if (signal === requestedSignal) process.exit(0);
+  console.error(`Сервер завершился по сигналу ${signal}`);
+  process.exit(128 + (constants.signals[signal] ?? 0));
+});
+// Событие 'error' означает, что дочерний процесс не удалось запустить.
+// Ошибки самого сервера (например, занятый порт) идут через 'exit'.
 child.on('error', (err) => {
   console.error(`Не удалось запустить сервер: ${err.message}`);
   process.exit(1);
 });
 for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => child.kill(sig));
+  process.on(sig, () => {
+    if (child.kill(sig)) requestedSignal = sig;
+  });
 }
