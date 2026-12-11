@@ -64,6 +64,8 @@ async function sweep(): Promise<string[]> {
       );
       await noJs.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' });
       const blankNoJs = await noJs.evaluate(() => document.body.innerText.trim().length);
+      // A visible sidebar/footer must not mask a still-hidden streamed home page.
+      const homeHeadingVisibleNoJs = path !== '/' || await noJs.locator('h1').first().isVisible();
       await noJs.close();
 
       const res = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
@@ -93,6 +95,7 @@ async function sweep(): Promise<string[]> {
         problems.push(`${path}: заголовок первого уровня встречается ${info.h1} раз`);
       if (info.brokenImgs) problems.push(`${path}: не загрузилось ${info.brokenImgs} изображений`);
       if (info.emptyLinks) problems.push(`${path}: ${info.emptyLinks} ссылок без подписи`);
+      if (!homeHeadingVisibleNoJs) problems.push('/ : заголовок и основное содержимое скрыты без JavaScript');
       if (blankNoJs < 400) problems.push(`${path}: без JavaScript остаётся ${blankNoJs} символов`);
       for (const f of failed.slice(0, 3)) problems.push(`${path}: ${f}`);
 
