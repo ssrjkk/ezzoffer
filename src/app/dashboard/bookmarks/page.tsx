@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
+import { isPlanActive } from '@/lib/plans';
 import { listBookmarks } from '@/lib/bookmarks';
 import { BookmarksList } from '@/components/dashboard/bookmarks-list';
 
@@ -10,6 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function BookmarksPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
+  if (!isPlanActive(user)) redirect('/dashboard/settings');
 
   /*
    * Данные собираются на сервере, а не отдельным запросом из браузера: список

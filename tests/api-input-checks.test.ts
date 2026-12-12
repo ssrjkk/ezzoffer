@@ -66,7 +66,7 @@ const KNOWN_OPEN = [
 ];
 
 const MUTATING = /\b(POST|PUT|PATCH|DELETE)\b/;
-const AUTH = /getCurrentUser|requireUser|requireOwner|getSessionUser|destroySession|getUserById|auth\.get/;
+const AUTH = /getCurrentUser|requireUser|requireOwner|requireSubscription|getSessionUser|destroySession|getUserById|auth\.get/;
 
 test('изменяющие маршруты сверяются с сессией или с одноразовым токеном', () => {
   assert.ok(routes.length > 20, `роутов найдено ${routes.length} — обход ничего не собрал`);
@@ -135,7 +135,7 @@ test('роуты используют общие помощники провер
      */
     const handlers = (text.match(/export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)/g) ?? [])
       .length;
-    const checks = (text.match(/await\s+require(?:User|Owner)\(/g) ?? []).length;
+    const checks = (text.match(/await\s+require(?:User|Owner|Subscription)\(/g) ?? []).length;
     if (handlers > 0 && checks < handlers) {
       found.push(`${short}: обработчиков ${handlers}, проверка сессии в ${checks}`);
     }

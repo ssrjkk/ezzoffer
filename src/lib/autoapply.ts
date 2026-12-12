@@ -693,7 +693,7 @@ export async function runAutoApply(opts?: {
    */
   const users = db
     .prepare(
-      `SELECT id, plan, plan_expires_at, role, autoapply_paused, hh_token, hh_token_expires_at,
+      `SELECT id, plan, plan_expires_at, role, email, email_verified, autoapply_paused, hh_token, hh_token_expires_at,
               hh_refresh_token, hh_resume_id, telegram_chat_id, mode
        FROM users`,
     )

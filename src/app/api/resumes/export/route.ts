@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { db } from '@/lib/db';
 import { NO_STORE_HEADERS } from '@/lib/http';
 import { rateLimit } from '@/lib/rate-limit';
@@ -13,8 +13,9 @@ import { renderResumePdf } from '@/lib/resume-pdf';
 const EXPORT_LIMIT = { windowMs: 60 * 60 * 1000, max: 30 };
 
 export async function GET(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const limiter = rateLimit(`resume-export:${user.id}`, EXPORT_LIMIT);
   if (!limiter.allowed) {

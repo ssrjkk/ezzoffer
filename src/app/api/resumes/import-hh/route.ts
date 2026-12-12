@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { getValidHhToken } from '@/lib/hh-oauth';
 import { listHhResumes } from '@/lib/hh-resumes';
 import { NO_STORE_HEADERS } from '@/lib/http';
@@ -14,8 +14,9 @@ import { rateLimit } from '@/lib/rate-limit';
  * пользуется.
  */
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   /*
    * Список тянется с hh.ru каждый раз: без лимита цикл обновлений страницы

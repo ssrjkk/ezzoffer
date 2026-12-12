@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized, readJson, badRequest } from '@/lib/api';
+import { requireSubscription, unauthorized, readJson, badRequest } from '@/lib/api';
 import { db, type User } from '@/lib/db';
 import { mskDayStartMs } from '@/lib/moscow-day';
 import { isPlanActive, dailyLimitFor } from '@/lib/plans';
@@ -29,8 +29,9 @@ import {
 import { rankLettersForVacancy } from '@/lib/ai-matching';
 
 export async function GET(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const { searchParams } = new URL(request.url);
   const rawLimit = Number(searchParams.get('limit') ?? 200);
   const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(1, Math.floor(rawLimit)), 200) : 200;
@@ -56,8 +57,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   // Отклик на hh.ru уходит во внешний API и расходует квоту платформы.
   // Дневной лимит тарифа проверяется ниже по счётчику в БД, но при параллельных

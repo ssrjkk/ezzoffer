@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { db } from '@/lib/db';
 import { getVacancyBySlug } from '@/lib/vacancies';
 import { prepareInterview, vacancyBrief } from '@/lib/interview';
@@ -18,8 +18,9 @@ import { NO_STORE_HEADERS, parseParamId } from '@/lib/http';
  * компания уже видела.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const { id: rawId } = await params;
   /*

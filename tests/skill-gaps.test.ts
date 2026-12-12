@@ -242,7 +242,7 @@ test('без резюме список не выдумывается, а чес�
   assert.equal(report.basis.resumeFound, false);
   assert.equal(report.gaps.length, 0, 'без резюме нельзя знать, чего не хватает');
 
-  const reply = bot.replyFor('навыки', '', { id: 1 } as never);
+  const reply = bot.replyFor('навыки', '', { id: 1, plan: 'pro', plan_expires_at: Date.now() + 60_000 } as never);
   assert.match(
     reply.text,
     /резюм/i,
@@ -256,7 +256,7 @@ test('команда /навыки в боте отдаёт список и сс
   seedVacancy('hh-one', 'Разработчик', 'Компания', 'Требуется: Docker, PostgreSQL');
   seedApplication(1, 'hh-one', 'decline');
 
-  const reply = bot.replyFor('навыки', '', { id: 1 } as never);
+  const reply = bot.replyFor('навыки', '', { id: 1, plan: 'pro', plan_expires_at: Date.now() + 60_000 } as never);
   assert.match(reply.text, /Docker/, `в ответе нет пробела: ${reply.text}`);
   assert.match(reply.text, /\/dashboard\/skills/, 'нет ссылки на полный список с планами');
   assert.ok(reply.keyboard, 'нет клавиатуры: из чата нечем вернуться в меню');
@@ -276,7 +276,7 @@ test('в ответе бота навык не ломает разметку', (
   seedVacancy('hh-x', 'Разработчик', 'Ромашка & Co', 'Требуется: Docker');
   seedApplication(1, 'hh-x', 'decline');
 
-  const reply = bot.replyFor('навыки', '', { id: 1 } as never);
+  const reply = bot.replyFor('навыки', '', { id: 1, plan: 'pro', plan_expires_at: Date.now() + 60_000 } as never);
   // HTML-режим: «&» без экранирования ломает разметку Telegram.
   assert.ok(
     !/&(?![a-z]+;|#\d+;)/i.test(reply.text),

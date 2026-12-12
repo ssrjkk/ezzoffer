@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { db } from '@/lib/db';
 import { parseParamId } from '@/lib/http';
 import { getValidHhToken } from '@/lib/hh-oauth';
@@ -18,8 +18,9 @@ import { rateLimit } from '@/lib/rate-limit';
  * справочниками писал бы человеку в профиль мусор при первой же ошибке.
  */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   /*
    * Клонирование делает два внешних вызова и создаёт сущность в чужом

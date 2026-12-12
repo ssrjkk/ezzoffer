@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription, newResumeQuotaError } from '@/lib/api';
 import { parseParamId, NO_STORE_HEADERS } from '@/lib/http';
 import { createVariant, getResumeForUser, compareVariants } from '@/lib/resume-variants';
 
@@ -11,8 +11,9 @@ import { createVariant, getResumeForUser, compareVariants } from '@/lib/resume-v
  * 404: резюме существует, вариантов у него просто нет.
  */
 export async function GET(_request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const { id: rawId } = await ctx.params;
   const id = parseParamId(rawId);
@@ -46,13 +47,19 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
  * инвариант I3 «чужой ресурс неотличим от несуществующего» перестаёт держаться.
  */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const { id: rawId } = await ctx.params;
   const id = parseParamId(rawId);
   if (id === null) return NextResponse.json({ error: 'Некорректный id' }, { status: 400 });
 
+  if (!getResumeForUser(user.id, id)) {
+    return NextResponse.json({ error: 'Резюме не найдено' }, { status: 404 });
+  }
+  const limit = newResumeQuotaError(user);
+  if (limit) return limit;
   const variant = createVariant(user.id, id);
   if (!variant) {
     return NextResponse.json({ error: 'Резюме не найдено' }, { status: 404 });

@@ -917,6 +917,8 @@ export function withModeNotice(text: string, mode: 'demo' | 'live' | undefined):
 }
 
 /** Чистый расчёт ответа: без БД и сети — удобно тестировать. */
+const SUBSCRIPTION_REQUIRED = 'Сначала активируйте тариф или пробный период в кабинете.';
+
 export function replyFor(command: string, args: string, user: User | null): Reply {
   switch (command) {
     case 'start':
@@ -925,6 +927,7 @@ export function replyFor(command: string, args: string, user: User | null): Repl
        * статус: тариф, счётчик дня, пауза. Иначе /start после /связать
        * выглядит как «бот меня не узнал», и человек начинает сначала.
        */
+      if (user && !isPlanActive(user)) return { text: SUBSCRIPTION_REQUIRED };
       if (user) {
         const stats = getStats(user.id);
         const head = [
@@ -954,6 +957,11 @@ export function replyFor(command: string, args: string, user: User | null): Repl
   }
 
   if (!user) return { text: NOT_LINKED };
+  // Leave the emergency stop available even after a subscription expires.
+  if (!isPlanActive(user) && command !== 'пауза' && command !== 'stop') {
+    return { text: user.plan_expires_at && user.plan_expires_at <= Date.now()
+      ? 'Срок тарифа истёк. Продлите его в кабинете.' : SUBSCRIPTION_REQUIRED };
+  }
 
   switch (command) {
     case 'статистика':
@@ -1071,6 +1079,10 @@ async function handleCallback(update: TelegramUpdate): Promise<boolean | null> {
   // вакансию текущего списка, а не показанного).
   //
   const [kind, value, tag] = data.split(':');
+  if (!isPlanActive(user) && !(kind === 'menu' && value === 'pause')) {
+    if (cb.id) return answerCallbackQuery(cb.id, { text: SUBSCRIPTION_REQUIRED });
+    return sendTelegramMessage(chat, SUBSCRIPTION_REQUIRED);
+  }
 
   if (kind === 'menu') {
     const command =

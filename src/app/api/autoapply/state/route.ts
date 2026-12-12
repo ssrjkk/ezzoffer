@@ -1,11 +1,12 @@
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { db } from '@/lib/db';
 import { NO_STORE_HEADERS } from '@/lib/http';
 import { loadLastRun } from '@/lib/autoapply-store';
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const row = db
     .prepare(
       'SELECT autoapply_paused, autoapply_blocked_until, autoapply_block_reason FROM users WHERE id = ?',

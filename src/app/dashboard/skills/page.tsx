@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
+import { isPlanActive } from '@/lib/plans';
 import { computeSkillGaps } from '@/lib/skill-gaps';
 import { learningPath, skillsWithPaths } from '@/lib/learning-paths';
 import { Panel } from '@/components/dashboard/ui';
@@ -22,6 +23,7 @@ export const dynamic = 'force-dynamic';
 export default async function SkillsPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
+  if (!isPlanActive(user)) redirect('/dashboard/settings');
 
   const report = computeSkillGaps(user.id);
   const withPaths = skillsWithPaths();

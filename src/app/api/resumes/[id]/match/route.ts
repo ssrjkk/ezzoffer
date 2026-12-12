@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized, readJson } from '@/lib/api';
+import { requireSubscription, readJson } from '@/lib/api';
 import { db } from '@/lib/db';
 import { parseParamId, NO_STORE_HEADERS } from '@/lib/http';
 import { resumeMatch } from '@/lib/employer-dictionary';
@@ -22,8 +22,9 @@ import { resumeMatch } from '@/lib/employer-dictionary';
 const MAX_VACANCY_CHARS = 20_000;
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const { id: rawId } = await ctx.params;
   const id = parseParamId(rawId);

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db, type User } from '@/lib/db';
 import { exchangeCode, fetchHhResumeId, saveHhConnection } from '@/lib/hh-oauth';
+import { isPlanActive } from '@/lib/plans';
 import { logError } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,10 @@ export async function GET(request: Request) {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(row.user_id) as User | undefined;
   if (!user) {
     return NextResponse.redirect(new URL('/login', request.url));
+  }
+
+  if (!isPlanActive(user)) {
+    return NextResponse.redirect(new URL('/dashboard/settings?hh=subscription', request.url));
   }
 
   try {

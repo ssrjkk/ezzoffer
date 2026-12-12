@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized, readJson } from '@/lib/api';
+import { requireSubscription, readJson } from '@/lib/api';
 import { db } from '@/lib/db';
 import { parseParamId } from '@/lib/http';
 
 export async function PUT(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const { id: rawId } = await ctx.params;
   const id = parseParamId(rawId);
   if (id === null) return NextResponse.json({ error: 'Некорректный id' }, { status: 400 });
@@ -48,8 +49,9 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
 }
 
 export async function DELETE(_request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const { id: rawId } = await ctx.params;
   const id = parseParamId(rawId);
   if (id === null) return NextResponse.json({ error: 'Некорректный id' }, { status: 400 });

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
+import { isPlanActive } from '@/lib/plans';
 import { db } from '@/lib/db';
 import { ResumesManager } from '@/components/dashboard/resumes-manager';
 
@@ -10,6 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function ResumesPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
+  if (!isPlanActive(user)) redirect('/dashboard/settings');
 
   const resumes = db
     .prepare('SELECT * FROM resumes WHERE user_id = ? ORDER BY updated_at DESC')

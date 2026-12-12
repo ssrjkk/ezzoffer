@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
+import { isPlanActive } from '@/lib/plans';
 import { listApplicationsPage } from '@/lib/applications';
 import { ApplicationsView } from '@/components/dashboard/applications-view';
 
@@ -10,6 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function ApplicationsPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
+  if (!isPlanActive(user)) redirect('/dashboard/settings');
   const first = listApplicationsPage(user.id);
   return (
     <div>

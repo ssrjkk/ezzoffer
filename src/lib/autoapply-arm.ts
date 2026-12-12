@@ -2,7 +2,7 @@ import { db } from './db';
 import { workEndHour, workStartHour } from './config';
 import { browserAppliesFor } from './hh-browser';
 import { isHhConnected } from './hh-oauth';
-import { isPlanActive, planLabel } from './plans';
+import { isOwner, isPlanActive, planLabel } from './plans';
 
 export type ArmResult = {
   ok: boolean;
@@ -13,6 +13,8 @@ export type ArmResult = {
 type ArmUser = {
   id: number;
   role: 'user' | 'owner';
+  email: string;
+  email_verified: number;
   mode: string;
   plan: string;
   plan_expires_at: number | null;
@@ -53,7 +55,7 @@ function withinWorkHours(now = Date.now()): boolean {
 export function armAutoApply(userId: number, opts?: { kick?: boolean }): ArmResult {
   const user = db
     .prepare(
-      `SELECT id, role, mode, plan, plan_expires_at, hh_token, hh_token_expires_at,
+      `SELECT id, role, email, email_verified, mode, plan, plan_expires_at, hh_token, hh_token_expires_at,
               hh_refresh_token, hh_resume_id
        FROM users WHERE id = ?`,
     )
@@ -142,11 +144,12 @@ export function armAutoApply(userId: number, opts?: { kick?: boolean }): ArmResu
 /** На старте процесса сам включает отклики владельца. Пауза, поставленная вручную, не снимается. */
 export function ensureOwnerArmed(): string | null {
   if (process.env.AUTO_START === '0') return null;
-  const owner = db
+  const candidates = db
     .prepare(
-      `SELECT id, autoapply_paused FROM users WHERE role = 'owner' ORDER BY id LIMIT 1`,
+      `SELECT id, role, email, email_verified, autoapply_paused FROM users WHERE role = 'owner' ORDER BY id`,
     )
-    .get() as { id: number; autoapply_paused: number } | undefined;
+    .all() as Array<Pick<ArmUser, 'id' | 'role' | 'email' | 'email_verified'> & { autoapply_paused: number }>;
+  const owner = candidates.find(isOwner);
   if (!owner || owner.autoapply_paused) return null;
   const result = armAutoApply(owner.id, { kick: false });
   return result.message;

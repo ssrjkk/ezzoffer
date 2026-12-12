@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { db } from '@/lib/db';
-import { isPlanActive, hasTopAccess } from '@/lib/plans';
+import { isPlanActive, hasTopAccess, isOwner } from '@/lib/plans';
 import { enhanceResume, scoreResume, detectKeywords } from '@/lib/resume-enhance';
 import { enhanceResumeWithAi, enhanceResumeAIFirst, aiConfigured } from '@/lib/ai';
 import { parseParamId } from '@/lib/http';
@@ -15,8 +15,9 @@ import { rateLimit } from '@/lib/rate-limit';
 const AI_LIMIT = { windowMs: 60 * 60 * 1000, max: 20 };
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   /*
    * Улучшение — тарифная фича.
@@ -100,7 +101,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
    * Иначе флагом ai-first можно было бы жечь ключ владельца без счёта.
    */
   const aiFirstUnlimited = aiFirst && hasTopAccess(fresh) && aiConfigured();
-  if (!aiFirstUnlimited) {
+  if (!isOwner(fresh) && !aiFirstUnlimited) {
     const limiter = rateLimit(`resume-improve:${user.id}`, AI_LIMIT);
     if (!limiter.allowed) {
       return NextResponse.json(

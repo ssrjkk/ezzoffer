@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
+  if (!isPlanActive(user)) redirect('/dashboard/settings');
 
   const stats = getStats(user.id);
   const actions = nextActions(user.id);

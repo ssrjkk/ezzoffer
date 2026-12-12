@@ -6,6 +6,8 @@
 
 **Сайт:** [ssrjkk.github.io/ezzoffer](https://ssrjkk.github.io/ezzoffer/) · **Бот:** [@ezzoffer_bot](https://t.me/ezzoffer_bot) — управление сервисом после привязки аккаунта
 
+На Windows: [запуск локального EZOffer с рабочего стола](docs/WINDOWS-LOCAL.md).
+
 ## Скриншоты
 
 Сняты с работающей сборки автоматически, в реальном браузере.

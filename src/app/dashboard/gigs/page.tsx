@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
+import { isPlanActive } from '@/lib/plans';
 import {
   DIRECTION_LABELS,
   WORK_MODE_LABELS,
@@ -43,6 +44,7 @@ type Search = {
 export default async function GigsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
+  if (!isPlanActive(user)) redirect('/dashboard/settings');
 
   const sp = await searchParams;
   const mode = MODES.includes(sp.mode as WorkMode) ? (sp.mode as WorkMode) : undefined;

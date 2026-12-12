@@ -170,7 +170,7 @@ const WARN_BEFORE_MS = 3 * 24 * 60 * 60 * 1000;
 export async function sendExpiryWarnings(now: number = Date.now()): Promise<number> {
   const users = db
     .prepare(
-      `SELECT id, plan, plan_expires_at, role FROM users
+      `SELECT id, plan, plan_expires_at, role, email, email_verified FROM users
        WHERE plan_expires_at IS NOT NULL AND plan_expires_at > ?
          AND telegram_chat_id IS NOT NULL`,
     )
@@ -179,6 +179,8 @@ export async function sendExpiryWarnings(now: number = Date.now()): Promise<numb
     plan: string;
     plan_expires_at: number;
     role: 'user' | 'owner';
+    email: string;
+    email_verified: number;
   }[];
   let sent = 0;
   for (const u of users) {

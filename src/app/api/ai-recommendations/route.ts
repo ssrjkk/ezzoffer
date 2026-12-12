@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { db } from '@/lib/db';
 import { getCatalog } from '@/lib/vacancies';
 import { rankVacanciesForResume, getRecommendations } from '@/lib/ai-matching';
 import { NO_STORE_HEADERS } from '@/lib/http';
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const resume = db
     .prepare(

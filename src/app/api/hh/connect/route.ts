@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { hhConfigured, hhAuthUrl, generateOauthState } from '@/lib/hh-oauth';
 import { db } from '@/lib/db';
 import { NO_STORE_HEADERS } from '@/lib/http';
@@ -7,8 +7,9 @@ import { rateLimit } from '@/lib/rate-limit';
 
 // Старт OAuth-подключения к hh.ru
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   if (!hhConfigured()) {
     return NextResponse.json(

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from './auth';
-import type { User } from './db';
+import { isPlanActive, planLabel, resumeLimitFor } from './plans';
+import { NO_STORE_HEADERS } from './http';
+import { db, type User } from './db';
 import { toPositiveNumber, validateSalaryRange } from './validate';
 
 export { toPositiveNumber, validateSalaryRange };
@@ -9,6 +11,32 @@ export async function requireUser() {
   const user = await getCurrentUser();
   if (!user) return null;
   return user as User;
+}
+
+export async function requireSubscription(): Promise<{ user: User } | { error: NextResponse }> {
+  const user = await requireUser();
+  if (!user) return { error: unauthorized() };
+  if (!isPlanActive(user)) {
+    return { error: NextResponse.json(
+      { error: 'Сначала активируйте пробный период или тариф' },
+      { status: 403, headers: NO_STORE_HEADERS },
+    ) };
+  }
+  return { user };
+}
+
+/** Call at the point of a new local resume insert, not on read/update. */
+export function newResumeQuotaError(user: User): NextResponse | null {
+  const limit = resumeLimitFor(user);
+  if (limit <= 0) return null;
+  const { count } = db.prepare('SELECT COUNT(*) AS count FROM resumes WHERE user_id = ?')
+    .get(user.id) as { count: number };
+  return count >= limit
+    ? NextResponse.json(
+      { error: `На тарифе «${planLabel(user)}» доступно ${limit} резюме. Обновите тариф для большего количества.` },
+      { status: 403, headers: NO_STORE_HEADERS },
+    )
+    : null;
 }
 
 export function unauthorized() {

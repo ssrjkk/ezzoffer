@@ -10,6 +10,8 @@ The full Russian documentation is in [README.ru.md](README.ru.md).
 **Bot:** https://t.me/ezzoffer_bot  
 **Source:** https://github.com/ssrjkk/ezzoffer
 
+Windows desktop setup: [locally run EZOffer from a shortcut](docs/WINDOWS-LOCAL.md).
+
 ## Screenshot
 
 ![EZOffer](docs/screenshots/home.png)

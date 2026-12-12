@@ -713,7 +713,7 @@ test('GET /api/applications отдаёт курсор и ходит по стр�
       'INSERT INTO applications (user_id, job_slug, status, sent_at) VALUES (?,?,?,?)',
     ).run(1, `mine-${i}`, 'sent', 1_000_000 - i);
   }
-  loginAs({ id: 1, plan: 'none', plan_expires_at: null });
+  loginAs({ id: 1 });
 
   const { GET } = await import('../src/app/api/applications/route');
   const first = (await (
@@ -755,7 +755,7 @@ test('GET /api/applications отдаёт курсор и ходит по стр�
 
 test('GET /api/applications отклоняет кривой курсор', async () => {
   makeUser(1, 'me@example.test');
-  loginAs({ id: 1, plan: 'none', plan_expires_at: null });
+  loginAs({ id: 1 });
   const { GET } = await import('../src/app/api/applications/route');
   for (const bad of ['abc', '1:2:3', '1:', ':2', '-1:2', '1.5:2']) {
     const res = await GET(new Request(`http://localhost/api/applications?cursor=${bad}`));

@@ -1,6 +1,5 @@
 import {
-  requireUser,
-  unauthorized,
+  requireSubscription,
   readJson,
   toPositiveNumber,
   validateSalaryRange,
@@ -17,8 +16,9 @@ function serialize(row: SearchRow) {
 }
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const rows = db
     .prepare('SELECT * FROM searches WHERE user_id = ? ORDER BY created_at DESC')
     .all(user.id) as SearchRow[];
@@ -34,8 +34,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const { data, error } = await readJson<{
     title?: string;
     keywords?: string;

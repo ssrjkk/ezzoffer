@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized, readJson } from '@/lib/api';
+import { requireSubscription, newResumeQuotaError, readJson } from '@/lib/api';
 import { db } from '@/lib/db';
-import { isPlanActive, planLabel, resumeLimitFor } from '@/lib/plans';
 import { getValidHhToken } from '@/lib/hh-oauth';
 import { fetchHhResumeContent } from '@/lib/hh-resumes';
 import { NO_STORE_HEADERS } from '@/lib/http';
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const rows = db
     .prepare('SELECT * FROM resumes WHERE user_id = ? ORDER BY updated_at DESC')
     .all(user.id);
@@ -16,31 +16,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
-
-  if (!isPlanActive(user)) {
-    return NextResponse.json(
-      { error: 'Сначала активируйте пробный период или тариф' },
-      { status: 403 },
-    );
-  }
-  const resumeLimit = resumeLimitFor(user);
-  if (resumeLimit > 0) {
-    const { c } = db
-      .prepare('SELECT COUNT(*) AS c FROM resumes WHERE user_id = ?')
-      .get(user.id) as { c: number };
-    if (c >= resumeLimit) {
-      return NextResponse.json(
-        {
-          // Метка тарифа вместо сырого id: у периодических тарифов
-          // (start-7 и т.п.) id в сообщении для человека бессмысленен.
-          error: `На тарифе «${planLabel(user)}» доступно ${resumeLimit} резюме. Обновите тариф для большего количества.`,
-        },
-        { status: 403 },
-      );
-    }
-  }
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const { data, error } = await readJson<{
     title?: string;
@@ -106,6 +84,8 @@ export async function POST(request: Request) {
       return Response.json({ resume: row, imported: true, updated: true }, { status: 200 });
     }
 
+    const limit = newResumeQuotaError(user);
+    if (limit) return limit;
     const result = db
       .prepare(
         `INSERT INTO resumes (user_id, title, content, years_label, ai_improved, hh_id, created_at, updated_at)
@@ -131,6 +111,8 @@ export async function POST(request: Request) {
   const content = data.content.trim().slice(0, 20000);
   const yearsLabel = (data.yearsLabel ?? '').trim().slice(0, 60);
 
+  const limit = newResumeQuotaError(user);
+  if (limit) return limit;
   const now = Date.now();
   const result = db
     .prepare(

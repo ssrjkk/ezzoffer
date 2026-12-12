@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized, readJson, badRequest } from '@/lib/api';
+import { requireSubscription, readJson, badRequest } from '@/lib/api';
 import { db } from '@/lib/db';
 import { isPlanActive } from '@/lib/plans';
 import { getVacancyBySlug } from '@/lib/vacancies';
@@ -34,8 +34,9 @@ type BookmarkRow = {
 };
 
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   if (!isPlanActive(user)) {
     return NextResponse.json(

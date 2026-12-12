@@ -157,7 +157,7 @@ test('пустой результат возвращается как списо
 test('пустой результат в боте называется пустым, а не списывается на сбой', () => {
   db.exec('DELETE FROM vacancies');
   resetCatalogCache();
-  const reply = bot.replyFor('подработка', '', { id: 1 } as never);
+  const reply = bot.replyFor('подработка', '', { id: 1, plan: 'pro', plan_expires_at: Date.now() + 60_000 } as never);
   assert.match(reply.text, /пусто/i, `бот сообщил не о пустом: ${reply.text}`);
   assert.match(reply.text, /\/dashboard\/gigs/, 'нет ссылки на раздел с фильтрами');
   assert.ok(reply.keyboard, 'нет клавиатуры');
@@ -238,7 +238,7 @@ test('в ответе бота заказ и подработка не смеш�
   );
   seed('hh-1', 'hh', 'Разработчик', 'Частичная занятость. React', 'Junior', 'Программирование');
 
-  const all = bot.replyFor('подработка', '', { id: 1 } as never);
+  const all = bot.replyFor('подработка', '', { id: 1, plan: 'pro', plan_expires_at: Date.now() + 60_000 } as never);
   assert.ok(!/&(?![a-z]+;|#\d+;)/i.test(all.text), `неэкранированный амперсанд: ${all.text}`);
   assert.match(all.text, /лендинг/, 'заказ не показан в общем списке');
   assert.match(all.text, /Разработчик/, 'подработка не показана в общем списке');

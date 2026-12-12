@@ -61,7 +61,8 @@ export function isTopPlan(plan: string): boolean {
 export const OWNER_DAILY_LIMIT = 1000;
 
 /** Объект, по которому считаются права: полный User или его плановая часть. */
-export type PlanSubject = Pick<User, 'plan' | 'plan_expires_at'> & Partial<Pick<User, 'role'>>;
+type OwnerIdentity = Partial<Pick<User, 'role' | 'email' | 'email_verified'>>;
+export type PlanSubject = Pick<User, 'plan' | 'plan_expires_at'> & OwnerIdentity;
 
 /**
  * Создатель сервиса.
@@ -70,8 +71,11 @@ export type PlanSubject = Pick<User, 'plan' | 'plan_expires_at'> & Partial<Pick<
  * даёт: origin там другой, и доступ только по подписке. Оригинал — репозиторий
  * ssrjkk/ezzoffer.
  */
-export function isOwner(user?: Partial<Pick<User, 'role'>> | null): boolean {
-  return user?.role === 'owner' && isPublisherCheckout();
+export function isOwner(user?: OwnerIdentity | null): boolean {
+  if (user?.role !== 'owner' || !isPublisherCheckout()) return false;
+  const configuredEmail = (process.env.OWNER_EMAIL ?? '').trim().toLowerCase();
+  if (!configuredEmail) return process.env.EZOFFER_REQUIRE_OWNER_EMAIL !== '1';
+  return Boolean(user.email_verified) && user.email?.trim().toLowerCase() === configuredEmail;
 }
 
 /** Дневной лимит откликов: у создателя — свой потолок, иначе лимит тарифа. */
@@ -161,11 +165,14 @@ export function planResumeLimit(plan: string): number {
 export function isPlanActive(user: PlanSubject | undefined): boolean {
   if (!user) return false;
   if (isOwner(user)) return true;
-  if (catalogItem(user.plan)?.permanent) return true;
-  return Boolean(user.plan_expires_at && user.plan_expires_at > Date.now());
+  const item = catalogItem(user.plan);
+  if (item?.permanent) return true;
+  const knownPlan = item || user.plan === 'trial' ||
+    ['start-30', 'pro-30', 'expert-30'].includes(user.plan);
+  return Boolean(knownPlan && user.plan_expires_at && user.plan_expires_at > Date.now());
 }
 
-export function planLabel(user: (Pick<User, 'plan'> & Partial<Pick<User, 'role'>>) | undefined): string {
+export function planLabel(user: (Pick<User, 'plan'> & OwnerIdentity) | undefined): string {
   if (isOwner(user)) return 'Создатель · вечный доступ';
   const plan = user?.plan ?? 'none';
   if (PLAN_NAMES[plan] !== undefined) return PLAN_NAMES[plan]!;

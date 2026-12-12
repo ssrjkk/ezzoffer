@@ -49,11 +49,23 @@ loadDotEnv(path.join(root, '.env.local'));
 
 const TOKEN = (process.env.TELEGRAM_BOT_TOKEN ?? '').trim();
 const SECRET = (process.env.TELEGRAM_WEBHOOK_SECRET ?? '').trim();
-const BASE = (process.env.SITE_URL ?? 'http://localhost:9999').replace(/\/+$/, '');
+let base;
+try {
+  base = new URL(process.env.EZOFFER_TELEGRAM_POLL_URL || process.env.SITE_URL || 'http://localhost:9999');
+  if (!['http:', 'https:'].includes(base.protocol)
+      || !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)
+      || base.username || base.password || base.pathname !== '/' || base.search || base.hash) {
+    throw new Error('Not a loopback origin');
+  }
+} catch {
+  console.error('SITE_URL должен указывать на локальный адрес без пути, например https://localhost:9999.');
+  process.exit(1);
+}
+const BASE = base.origin;
 const POLL_TIMEOUT_SEC = 30;
 
-if (!TOKEN) {
-  console.error('TELEGRAM_BOT_TOKEN не задан');
+if (!TOKEN || !SECRET) {
+  console.error('Для локального бота нужны TELEGRAM_BOT_TOKEN и TELEGRAM_WEBHOOK_SECRET.');
   process.exit(1);
 }
 
@@ -109,17 +121,23 @@ const api = (method, body) =>
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout((POLL_TIMEOUT_SEC + 10) * 1000),
+    redirect: 'error',
   }).then((r) => r.json());
 
 async function main() {
   const me = await api('getMe');
-  if (!me.ok) {
-    console.error('getMe не удался:', JSON.stringify(me).slice(0, 200));
-    process.exit(1);
+  if (me?.ok !== true || !me.result?.username) {
+    throw new Error('Не удалось подтвердить токен Telegram.');
   }
-  console.log(`Бот: @${me.result.username} (${me.result.first_name})`);
-  // Вебхук мешает getUpdates (409 Conflict) — снимаем.
-  await api('deleteWebhook', { drop_pending_updates: false });
+  const webhook = await api('getWebhookInfo');
+  if (webhook?.ok !== true || typeof webhook.result?.url !== 'string') {
+    throw new Error('Не удалось проверить вебхук Telegram; локальный опрос не запущен.');
+  }
+  // Never disable or replace another deployment's webhook.
+  if (webhook.result.url !== '') {
+    throw new Error('У бота уже есть вебхук. Используйте отдельного бота для локального запуска.');
+  }
+  console.log(`Бот: @${me.result.username}`);
   console.log(`Опрос запущен, апдейты уходят на ${BASE}/api/telegram/webhook`);
 
   let offset = 0;
@@ -128,12 +146,15 @@ async function main() {
     try {
       data = await api('getUpdates', { offset, timeout: POLL_TIMEOUT_SEC, allowed_updates: ['message', 'callback_query'] });
     } catch (err) {
-      console.error('getUpdates сбой, пауза 5с:', err instanceof Error ? err.message : err);
+      console.error('getUpdates: ошибка связи; повтор через 5 секунд.');
       await new Promise((r) => setTimeout(r, 5000));
       continue;
     }
-    if (!data.ok) {
-      console.error('getUpdates вернул не-ok, пауза 5с:', JSON.stringify(data).slice(0, 200));
+    if (data?.error_code === 409) {
+      throw new Error('Telegram сообщает о другом экземпляре бота или активном вебхуке; опрос остановлен.');
+    }
+    if (data?.ok !== true || !Array.isArray(data.result)) {
+      console.error('Telegram не вернул обновления; повтор через 5 секунд.');
       await new Promise((r) => setTimeout(r, 5000));
       continue;
     }
@@ -155,6 +176,7 @@ async function main() {
           },
           body: JSON.stringify(update),
           signal: AbortSignal.timeout(15_000),
+          redirect: 'error',
         });
         console.log(`update ${update.update_id} -> ${res.status}`);
         if (!res.ok) {
@@ -171,6 +193,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err);
+  console.error(err instanceof Error ? err.message : 'Локальный опрос остановлен.');
   process.exit(1);
 });

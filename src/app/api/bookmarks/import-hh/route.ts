@@ -1,4 +1,4 @@
-import { requireUser, unauthorized, readJson, badRequest } from '@/lib/api';
+import { requireSubscription, readJson, badRequest } from '@/lib/api';
 import { db } from '@/lib/db';
 import { listBookmarks } from '@/lib/bookmarks';
 import { mapHhVacancy } from '@/lib/vacancies/hh';
@@ -6,8 +6,9 @@ import { getVacancyBySlug, upsertMany, type Vacancy } from '@/lib/vacancies';
 import { NO_STORE_HEADERS } from '@/lib/http';
 
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const { data, error } = await readJson<{ vacancies?: unknown }>(request);
   if (error) return error;
   if (!Array.isArray(data?.vacancies) || data.vacancies.length === 0 || data.vacancies.length > 500) {

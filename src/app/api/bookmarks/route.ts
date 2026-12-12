@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized, readJson } from '@/lib/api';
+import { requireSubscription, readJson } from '@/lib/api';
 import { db } from '@/lib/db';
 import { listBookmarks } from '@/lib/bookmarks';
 import { getVacancyBySlug } from '@/lib/vacancies';
@@ -19,15 +19,17 @@ import { NO_STORE_HEADERS } from '@/lib/http';
  */
 
 export async function GET() {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   return Response.json({ bookmarks: listBookmarks(user.id) }, { headers: NO_STORE_HEADERS });
 }
 
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const { data, error } = await readJson<{ slug?: string }>(request);
   if (error) return error;
@@ -49,8 +51,9 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
   const { data, error } = await readJson<{
     slug?: unknown;
     message?: unknown;
@@ -78,8 +81,9 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const { data, error } = await readJson<{ slug?: string }>(request);
   if (error) return error;

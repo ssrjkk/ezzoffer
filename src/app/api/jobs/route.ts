@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser, unauthorized } from '@/lib/api';
+import { requireSubscription } from '@/lib/api';
 import { rateLimit } from '@/lib/rate-limit';
 import { getCatalog, listSources, refreshProviders } from '@/lib/vacancies';
 import { NO_STORE_HEADERS } from '@/lib/http';
@@ -19,8 +19,9 @@ function parseMin(v: string | null): number {
 }
 
 export async function GET(request: Request) {
-  const user = await requireUser();
-  if (!user) return unauthorized();
+  const access = await requireSubscription();
+  if ('error' in access) return access.error;
+  const { user } = access;
 
   const { searchParams } = new URL(request.url);
   const wantRefresh = searchParams.get('refresh') === '1';
