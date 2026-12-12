@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
 function run(scenario: string, localUrl = 'http://127.0.0.1:9999') {
@@ -45,7 +46,7 @@ function run(scenario: string, localUrl = 'http://127.0.0.1:9999') {
         throw new Error('Unexpected network request');
       };
     `);
-    const result = spawnSync(process.execPath, ['--import', mock, launcher], {
+    const result = spawnSync(process.execPath, ['--import', pathToFileURL(mock).href, launcher], {
       encoding: 'utf8',
       timeout: 8_000,
       env: {
