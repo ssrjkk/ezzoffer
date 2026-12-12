@@ -1,7 +1,6 @@
 # EZOffer на рабочем столе Windows
 
-Нужны Git и Node.js 24 LTS с npm. Docker, OpenSSL, публичный домен и фоновая
-служба Windows не нужны.
+Нужны Git, Node.js 24 LTS с npm, Python 3 и [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio) с компонентом **Desktop development with C++**. `better-sqlite3` 13.1.1 собирается локально: если `npm ci` показывает `gyp ERR! find VS`, установите этот компонент и повторите команду. Docker, OpenSSL, публичный домен и фоновая служба Windows не нужны.
 
 ## Установка (один раз)
 
